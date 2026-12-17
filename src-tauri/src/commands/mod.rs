@@ -118,6 +118,25 @@ pub fn relaunch_as_admin(app: AppHandle, reason: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn open_windows_apps_settings() -> Result<(), String> {
+    hidden_command("cmd")
+        .args(["/C", "start", "", "ms-settings:appsfeatures"])
+        .spawn()
+        .map_err(|e| format!("Falha ao abrir Configurações de Apps do Windows: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn launch_program_uninstaller(program_id: String) -> Result<SimpleActionResponse, String> {
+    let (success, message, command) = startup::launch_program_uninstaller(&program_id)?;
+    Ok(SimpleActionResponse {
+        success,
+        message,
+        command,
+    })
+}
+
+#[tauri::command]
 pub fn open_in_explorer(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
     ensure_no_traversal(&p).map_err(|e| e.to_string())?;

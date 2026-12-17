@@ -29,18 +29,41 @@ import type {
 import { RiskBadge } from "../components/RiskBadge";
 import { ExplainDialog } from "../components/ExplainDialog";
 
-const CATEGORY_COLORS: Record<FileCategory, { fill: string; label: string }> = {
-  video: { fill: "#db2777", label: "Vídeos" },
-  games: { fill: "#10b981", label: "Jogos" },
-  archives: { fill: "#d97706", label: "Compactados" },
-  images: { fill: "#0891b2", label: "Imagens" },
-  audio: { fill: "#9333ea", label: "Áudio" },
-  documents: { fill: "#2563eb", label: "Documentos" },
-  code: { fill: "#06b6d4", label: "Código" },
-  executables: { fill: "#ea580c", label: "Executáveis" },
-  system: { fill: "#64748b", label: "Sistema" },
-  other: { fill: "#52525b", label: "Outros" },
+const CATEGORY_COLORS: Record<FileCategory, { fill: string; hi: string; lo: string; label: string }> = {
+  video: { fill: "#d92672", hi: "#ff7ab8", lo: "#590b2d", label: "Vídeos" },
+  games: { fill: "#14a36d", hi: "#6ef0b8", lo: "#063b26", label: "Jogos" },
+  archives: { fill: "#d98216", hi: "#ffd166", lo: "#573004", label: "Compactados" },
+  images: { fill: "#0ea5c6", hi: "#7ce8ff", lo: "#063d4a", label: "Imagens" },
+  audio: { fill: "#9333ea", hi: "#d896ff", lo: "#380f61", label: "Áudio" },
+  documents: { fill: "#2563eb", hi: "#7cb2ff", lo: "#0d255c", label: "Documentos" },
+  code: { fill: "#0891b2", hi: "#67e8f9", lo: "#053340", label: "Código" },
+  executables: { fill: "#ea580c", hi: "#ffad70", lo: "#5c2004", label: "Executáveis" },
+  system: { fill: "#4f6d9a", hi: "#9cb9e3", lo: "#1c2a3f", label: "Sistema" },
+  other: { fill: "#6d5dfc", hi: "#b8afff", lo: "#261f63", label: "Outros" },
 };
+
+// Vibrant fallback palette for folders whose dominant category is "other" so no dull gray sea appears
+const FOLDER_PALETTE = [
+  { fill: "#c23b4e", hi: "#ff8c9b", lo: "#4d121b" },
+  { fill: "#1a9e6a", hi: "#72f0ba", lo: "#083d27" },
+  { fill: "#2a75d3", hi: "#82b8ff", lo: "#0e2c52" },
+  { fill: "#c78b14", hi: "#ffe074", lo: "#4d3404" },
+  { fill: "#8c35d6", hi: "#d494ff", lo: "#341054" },
+  { fill: "#1397a8", hi: "#74e8f5", lo: "#063940" },
+  { fill: "#c95322", hi: "#ffab82", lo: "#4f1d09" },
+  { fill: "#5a9c1f", hi: "#b4f078", lo: "#213b08" },
+];
+
+function getCushionColors(node: DiskNode) {
+  if (node.category !== "other") {
+    return CATEGORY_COLORS[node.category];
+  }
+  let hash = 0;
+  for (let i = 0; i < node.name.length; i++) {
+    hash = (hash * 31 + node.name.charCodeAt(i)) | 0;
+  }
+  return FOLDER_PALETTE[Math.abs(hash) % FOLDER_PALETTE.length];
+}
 
 interface FlatTreeRow {
   node: DiskNode;
@@ -123,14 +146,45 @@ export function DiskAnalyzerScreen() {
   const currentZoomNode =
     zoomStack.length > 0 ? zoomStack[zoomStack.length - 1] : result?.root ?? null;
 
-  // Render immediate children of the current folder (folder-first treemap, fast and crisp!)
+  // Render immediate children of the current folder (edge-to-edge cushion treemap;
+  // aggregates microscopic blocks < 0.35% into one readable tile so there are no unreadable 1px speckles!)
   const layoutLeaves = useMemo<HierarchyRectangularNode<DiskNode>[]>(() => {
     if (!currentZoomNode || currentZoomNode.sizeBytes === 0) return [];
-    const directChildren =
+    const rawChildren =
       currentZoomNode.children.length > 0 ? currentZoomNode.children : [currentZoomNode];
+
+    const total = rawChildren.reduce((acc, c) => acc + c.sizeBytes, 0) || 1;
+    const minVisibleBytes = total * 0.0035; // 0.35% threshold
+    const kept: DiskNode[] = [];
+    let smallBytes = 0;
+    let smallCount = 0;
+
+    for (const c of rawChildren) {
+      if (c.sizeBytes >= minVisibleBytes || kept.length < 18) {
+        kept.push({ ...c, children: [] });
+      } else {
+        smallBytes += c.sizeBytes;
+        smallCount += 1;
+      }
+    }
+
+    if (smallBytes > 0) {
+      kept.push({
+        id: `small_group_${currentZoomNode.id}`,
+        name: `Outros ${smallCount} itens menores`,
+        path: currentZoomNode.path,
+        isDir: false,
+        sizeBytes: smallBytes,
+        fileCount: smallCount,
+        category: "system",
+        risk: "critical",
+        children: [],
+      });
+    }
+
     const shallowRoot: DiskNode = {
       ...currentZoomNode,
-      children: directChildren.map((c) => ({ ...c, children: [] })),
+      children: kept,
     };
 
     const h = hierarchy<DiskNode>(shallowRoot, (d) =>
@@ -142,8 +196,8 @@ export function DiskAnalyzerScreen() {
     const tm = treemap<DiskNode>()
       .tile(treemapSquarify)
       .size([canvasSize.width, canvasSize.height])
-      .paddingOuter(2)
-      .paddingInner(2)
+      .paddingOuter(0)
+      .paddingInner(0)
       .round(true);
 
     return tm(h).leaves();
@@ -170,37 +224,47 @@ export function DiskAnalyzerScreen() {
       const d = leaf.data;
       const isSelected = selectedNode?.id === d.id;
       const isHovered = hoveredNode?.node.id === d.id;
+      const pal = getCushionColors(d);
 
-      const color = CATEGORY_COLORS[d.category]?.fill ?? "#52525b";
-      ctx.fillStyle = color;
-      ctx.globalAlpha = isSelected ? 0.96 : isHovered ? 0.88 : 0.72;
+      // Authentic Cushion Treemap 3D shading (offset specular highlight -> rich hue -> deep edge)
+      const cx = leaf.x0 + w * 0.36;
+      const cy = leaf.y0 + h * 0.34;
+      const r = Math.max(w, h) * 0.82;
+      const grad = ctx.createRadialGradient(cx, cy, Math.max(1, r * 0.04), cx, cy, Math.max(2, r));
+      grad.addColorStop(0, pal.hi);
+      grad.addColorStop(0.45, pal.fill);
+      grad.addColorStop(1, pal.lo);
+
+      ctx.fillStyle = grad;
       ctx.fillRect(leaf.x0, leaf.y0, w, h);
 
-      ctx.globalAlpha = 1;
+      // Subtle inner bevel for crisp separation without turning small tiles black
       if (isSelected) {
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(leaf.x0 + 1, leaf.y0 + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(leaf.x0 + 1.25, leaf.y0 + 1.25, Math.max(0, w - 2.5), Math.max(0, h - 2.5));
       } else if (isHovered) {
-        ctx.strokeStyle = "#e4e4e7";
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(leaf.x0 + 0.5, leaf.y0 + 0.5, Math.max(0, w - 1), Math.max(0, h - 1));
-      } else {
-        ctx.strokeStyle = "rgba(10,10,12,0.8)";
+        ctx.strokeRect(leaf.x0 + 0.75, leaf.y0 + 0.75, Math.max(0, w - 1.5), Math.max(0, h - 1.5));
+      } else if (w > 4 && h > 4) {
+        ctx.strokeStyle = "rgba(0,0,0,0.38)";
         ctx.lineWidth = 1;
-        ctx.strokeRect(leaf.x0, leaf.y0, w, h);
+        ctx.strokeRect(leaf.x0 + 0.5, leaf.y0 + 0.5, w - 1, h - 1);
       }
 
-      if (w > 64 && h > 22) {
+      if (w > 58 && h > 22) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(leaf.x0 + 4, leaf.y0 + 3, w - 8, h - 6);
         ctx.clip();
-        ctx.fillStyle = "#fafafa";
+        ctx.shadowColor = "rgba(0,0,0,0.75)";
+        ctx.shadowBlur = 3;
+        ctx.fillStyle = "#ffffff";
         ctx.font = "600 11px Inter, Segoe UI, sans-serif";
         ctx.fillText(d.name, leaf.x0 + 6, leaf.y0 + 15);
         if (h > 34) {
-          ctx.fillStyle = "rgba(250,250,250,0.82)";
+          ctx.fillStyle = "rgba(255,255,255,0.9)";
           ctx.font = "10px Consolas, monospace";
           ctx.fillText(formatBytes(d.sizeBytes), leaf.x0 + 6, leaf.y0 + 29);
         }
@@ -433,7 +497,7 @@ export function DiskAnalyzerScreen() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-zinc-400">
-              {(Object.entries(CATEGORY_COLORS) as [FileCategory, { fill: string; label: string }][])
+              {(Object.entries(CATEGORY_COLORS) as [FileCategory, { fill: string; hi: string; lo: string; label: string }][])
                 .slice(0, 7)
                 .map(([key, cfg]) => (
                   <span key={key} className="inline-flex items-center gap-1">
@@ -527,7 +591,7 @@ export function DiskAnalyzerScreen() {
                     const n = row.node;
                     const pct = Math.min(100, (n.sizeBytes / baseSize) * 100);
                     const isSelected = selectedNode?.id === n.id;
-                    const color = CATEGORY_COLORS[n.category]?.fill ?? "#52525b";
+                    const color = getCushionColors(n).fill;
 
                     return (
                       <div

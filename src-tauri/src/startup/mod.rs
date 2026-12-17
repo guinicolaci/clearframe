@@ -676,3 +676,54 @@ pub fn list_installed_programs() -> Vec<InstalledProgram> {
     programs.truncate(120);
     programs
 }
+
+/// Launches the official Windows uninstaller registered under Uninstall\<program_id>.
+/// Never accepts an arbitrary command string from the frontend — always resolves from the Registry.
+pub fn launch_program_uninstaller(program_id: &str) -> Result<(bool, String, String), String> {
+    if program_id.is_empty() || program_id.contains("..") || program_id.contains('\\') {
+        return Err("ID de programa inválido.".into());
+    }
+
+    let programs = list_installed_programs();
+    let prog = programs
+        .into_iter()
+        .find(|p| p.id == program_id)
+        .ok_or_else(|| "Programa não encontrado no registro do Windows.".to_string())?;
+
+    if prog.risk == RiskLevel::Critical {
+        return Err(
+            "Este item está classificado como protegido (driver, runtime ou anti-cheat). Use as Configurações do Windows se realmente precisar removê-lo."
+                .into(),
+        );
+    }
+
+    let cmd_str = prog.uninstall_string.trim().to_string();
+    if cmd_str.is_empty() {
+        return Err(
+            "Este programa não expõe um desinstalador direto. Use o botão 'Abrir Apps do Windows'."
+                .into(),
+        );
+    }
+
+    crate::system::elevation::hidden_command("cmd")
+        .args(["/C", &cmd_str])
+        .spawn()
+        .map_err(|e| format!("Falha ao iniciar o desinstalador oficial: {e}"))?;
+
+    record_audit(
+        "programs",
+        &format!("launch_uninstaller:{}", prog.name),
+        &cmd_str,
+        prog.risk,
+        false,
+        true,
+        &format!("Desinstalador oficial de '{}' iniciado.", prog.name),
+        false,
+    );
+
+    Ok((
+        true,
+        format!("Desinstalador oficial de '{}' iniciado.", prog.name),
+        cmd_str,
+    ))
+}

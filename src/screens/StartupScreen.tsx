@@ -1,9 +1,21 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Rocket, Cpu, Package, ShieldAlert, RefreshCw, CheckCircle2 } from "lucide-react";
+import {
+  Rocket,
+  Cpu,
+  Package,
+  ShieldAlert,
+  RefreshCw,
+  CheckCircle2,
+  ExternalLink,
+  Trash2,
+  X,
+} from "lucide-react";
 import { api } from "../lib/tauri";
 import { formatBytes } from "../lib/format";
+import type { InstalledProgram } from "../types/clearframe";
 import { RiskBadge } from "../components/RiskBadge";
+import { CommandPreview } from "../components/CommandPreview";
 
 type SubTab = "startup" | "processes" | "programs";
 
@@ -11,6 +23,8 @@ export function StartupScreen() {
   const [tab, setTab] = useState<SubTab>("startup");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [uninstallTarget, setUninstallTarget] = useState<InstalledProgram | null>(null);
+  const [launchingUninstall, setLaunchingUninstall] = useState(false);
 
   const startupQ = useQuery({
     queryKey: ["startup-items"],
@@ -39,6 +53,23 @@ export function StartupScreen() {
       startupQ.refetch();
     } catch (e) {
       setError(String(e));
+    }
+  };
+
+  const handleLaunchUninstall = async () => {
+    if (!uninstallTarget) return;
+    setLaunchingUninstall(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await api.launchProgramUninstaller(uninstallTarget.id);
+      setFeedback(res.message);
+      setUninstallTarget(null);
+    } catch (e) {
+      setError(String(e));
+      setUninstallTarget(null);
+    } finally {
+      setLaunchingUninstall(false);
     }
   };
 
@@ -190,30 +221,123 @@ export function StartupScreen() {
       )}
 
       {tab === "programs" && (
-        <div className="space-y-2">
-          {(progQ.data ?? []).map((prog) => (
-            <div
-              key={prog.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#111115] p-4"
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#111115] px-4 py-3 text-xs">
+            <span className="text-zinc-400">
+              Você pode abrir o desinstalador oficial de cada programa abaixo ou ir direto ao menu
+              de Aplicativos do Windows.
+            </span>
+            <button
+              type="button"
+              onClick={() => api.openWindowsAppsSettings()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 font-medium text-zinc-100 transition hover:bg-white/[0.1]"
             >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-zinc-100">{prog.name}</span>
-                  <RiskBadge risk={prog.risk} compact />
-                  {prog.version && (
-                    <span className="font-mono text-[11px] text-zinc-500">v{prog.version}</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+              Abrir Apps do Windows
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {(progQ.data ?? []).map((prog) => (
+              <div
+                key={prog.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#111115] p-4"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-zinc-100">{prog.name}</span>
+                    <RiskBadge risk={prog.risk} compact />
+                    {prog.version && (
+                      <span className="font-mono text-[11px] text-zinc-500">v{prog.version}</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    {prog.publisher ? `${prog.publisher} · ` : ""}
+                    {prog.explanation}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="text-right font-mono text-xs text-zinc-300 tabular-nums">
+                    {prog.estimatedSizeBytes > 0 ? formatBytes(prog.estimatedSizeBytes) : "—"}
+                  </div>
+                  {prog.risk === "critical" ? (
+                    <button
+                      type="button"
+                      onClick={() => api.openWindowsAppsSettings()}
+                      className="rounded-lg border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                    >
+                      Apps do Windows
+                    </button>
+                  ) : prog.uninstallString ? (
+                    <button
+                      type="button"
+                      onClick={() => setUninstallTarget(prog)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-rose-500/35 hover:bg-rose-500/15 hover:text-rose-200"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Desinstalar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => api.openWindowsAppsSettings()}
+                      className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+                    >
+                      Abrir no Windows
+                    </button>
                   )}
                 </div>
-                <p className="mt-1 text-xs text-zinc-400">
-                  {prog.publisher ? `${prog.publisher} · ` : ""}
-                  {prog.explanation}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {uninstallTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-xl overflow-hidden rounded-xl border border-zinc-800 bg-[#111115] shadow-2xl">
+            <div className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-100">
+                  Desinstalar {uninstallTarget.name}
+                </h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Isso abrirá o assistente oficial de desinstalação registrado pelo próprio
+                  programa.
                 </p>
               </div>
-              <div className="text-right font-mono text-xs text-zinc-300 tabular-nums">
-                {prog.estimatedSizeBytes > 0 ? formatBytes(prog.estimatedSizeBytes) : "—"}
-              </div>
+              <button
+                type="button"
+                onClick={() => setUninstallTarget(null)}
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          ))}
+            <div className="space-y-3 px-5 py-4 text-xs">
+              <CommandPreview
+                command={uninstallTarget.uninstallString}
+                label="Desinstalador oficial registrado no Windows"
+              />
+            </div>
+            <div className="flex justify-end gap-2 border-t border-zinc-800 bg-zinc-950/60 px-5 py-3.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setUninstallTarget(null)}
+                className="rounded-lg border border-zinc-700 px-3.5 py-2 text-zinc-200 hover:bg-zinc-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={launchingUninstall}
+                onClick={handleLaunchUninstall}
+                className="rounded-lg bg-zinc-100 px-4 py-2 font-semibold text-zinc-950 hover:bg-white disabled:opacity-40"
+              >
+                {launchingUninstall ? "Abrindo..." : "Abrir desinstalador"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
