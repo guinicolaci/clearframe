@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/tauri";
 import { formatBytes } from "../lib/format";
+import { useActivity } from "../context/ActivityContext";
 import type {
   CanIDeleteAnswer,
   DiskNode,
@@ -29,29 +30,32 @@ import type {
 import { RiskBadge } from "../components/RiskBadge";
 import { ExplainDialog } from "../components/ExplainDialog";
 
-const CATEGORY_COLORS: Record<FileCategory, { fill: string; hi: string; lo: string; label: string }> = {
-  video: { fill: "#d92672", hi: "#ff7ab8", lo: "#590b2d", label: "Vídeos" },
-  games: { fill: "#14a36d", hi: "#6ef0b8", lo: "#063b26", label: "Jogos" },
-  archives: { fill: "#d98216", hi: "#ffd166", lo: "#573004", label: "Compactados" },
-  images: { fill: "#0ea5c6", hi: "#7ce8ff", lo: "#063d4a", label: "Imagens" },
-  audio: { fill: "#9333ea", hi: "#d896ff", lo: "#380f61", label: "Áudio" },
-  documents: { fill: "#2563eb", hi: "#7cb2ff", lo: "#0d255c", label: "Documentos" },
-  code: { fill: "#0891b2", hi: "#67e8f9", lo: "#053340", label: "Código" },
-  executables: { fill: "#ea580c", hi: "#ffad70", lo: "#5c2004", label: "Executáveis" },
-  system: { fill: "#4f6d9a", hi: "#9cb9e3", lo: "#1c2a3f", label: "Sistema" },
-  other: { fill: "#6d5dfc", hi: "#b8afff", lo: "#261f63", label: "Outros" },
+const CATEGORY_COLORS: Record<
+  FileCategory,
+  { fill: string; hi: string; lo: string; label: string }
+> = {
+  video: { fill: "#d92672", hi: "#ff85bd", lo: "#590b2d", label: "Vídeos" },
+  games: { fill: "#14a36d", hi: "#74f2be", lo: "#063b26", label: "Jogos" },
+  archives: { fill: "#d98216", hi: "#ffd46b", lo: "#573004", label: "Compactados" },
+  images: { fill: "#0ea5c6", hi: "#82ecff", lo: "#063d4a", label: "Imagens" },
+  audio: { fill: "#9333ea", hi: "#dd9eff", lo: "#380f61", label: "Áudio" },
+  documents: { fill: "#2563eb", hi: "#85b8ff", lo: "#0d255c", label: "Documentos" },
+  code: { fill: "#0891b2", hi: "#6eedfb", lo: "#053340", label: "Código" },
+  executables: { fill: "#ea580c", hi: "#ffb278", lo: "#5c2004", label: "Executáveis" },
+  system: { fill: "#4f6d9a", hi: "#a3bfe8", lo: "#1c2a3f", label: "Sistema" },
+  other: { fill: "#6d5dfc", hi: "#bfb8ff", lo: "#261f63", label: "Outros" },
 };
 
-// Vibrant fallback palette for folders whose dominant category is "other" so no dull gray sea appears
 const FOLDER_PALETTE = [
-  { fill: "#c23b4e", hi: "#ff8c9b", lo: "#4d121b" },
-  { fill: "#1a9e6a", hi: "#72f0ba", lo: "#083d27" },
-  { fill: "#2a75d3", hi: "#82b8ff", lo: "#0e2c52" },
-  { fill: "#c78b14", hi: "#ffe074", lo: "#4d3404" },
-  { fill: "#8c35d6", hi: "#d494ff", lo: "#341054" },
-  { fill: "#1397a8", hi: "#74e8f5", lo: "#063940" },
-  { fill: "#c95322", hi: "#ffab82", lo: "#4f1d09" },
-  { fill: "#5a9c1f", hi: "#b4f078", lo: "#213b08" },
+  { fill: "#c23b4e", hi: "#ff909f", lo: "#4d121b" },
+  { fill: "#1a9e6a", hi: "#78f2be", lo: "#083d27" },
+  { fill: "#2a75d3", hi: "#87bcff", lo: "#0e2c52" },
+  { fill: "#c78b14", hi: "#ffe27a", lo: "#4d3404" },
+  { fill: "#8c35d6", hi: "#d89cff", lo: "#341054" },
+  { fill: "#1397a8", hi: "#7aedfa", lo: "#063940" },
+  { fill: "#c95322", hi: "#ffb08a", lo: "#4f1d09" },
+  { fill: "#5a9c1f", hi: "#b8f280", lo: "#213b08" },
+  { fill: "#be2e85", hi: "#ff88cf", lo: "#4f0e35" },
 ];
 
 function getCushionColors(node: DiskNode) {
@@ -63,6 +67,81 @@ function getCushionColors(node: DiskNode) {
     hash = (hash * 31 + node.name.charCodeAt(i)) | 0;
   }
   return FOLDER_PALETTE[Math.abs(hash) % FOLDER_PALETTE.length];
+}
+
+interface NestedLeafNode extends DiskNode {
+  /** Original parent folder (used when double-clicking a file/remainder to zoom in) */
+  realNode: DiskNode;
+  zoomTarget?: DiskNode;
+}
+
+/**
+ * Builds a true recursive nested treemap hierarchy (up to depth 4) so every major folder
+ * (Users, Riot Games, Windows, Program Files, etc.) is subdivided into all its proportional
+ * subfolders and heavy files, while rolling microscopic sub-0.06% specks cleanly into each
+ * folder's remainder block so the canvas never turns into black pixel noise.
+ */
+function buildNestedTree(
+  node: DiskNode,
+  rootTotal: number,
+  depth = 0,
+  maxDepth = 4
+): NestedLeafNode {
+  const minBranchBytes = rootTotal * 0.0006; // 0.06% of current view
+
+  if (!node.isDir || node.children.length === 0 || depth >= maxDepth || node.sizeBytes < minBranchBytes * 2) {
+    return {
+      ...node,
+      children: [],
+      realNode: node,
+      zoomTarget: node.isDir && node.children.length > 0 ? node : undefined,
+    };
+  }
+
+  const childrenOut: NestedLeafNode[] = [];
+  let accountedBytes = 0;
+
+  for (const child of node.children) {
+    if (child.sizeBytes >= minBranchBytes) {
+      childrenOut.push(buildNestedTree(child, rootTotal, depth + 1, maxDepth));
+      accountedBytes += child.sizeBytes;
+    }
+  }
+
+  // If no child passed the threshold, render this folder itself as one crisp leaf block
+  if (childrenOut.length === 0) {
+    return {
+      ...node,
+      children: [],
+      realNode: node,
+      zoomTarget: node.children.length > 0 ? node : undefined,
+    };
+  }
+
+  // Preserve exact proportional folder size by representing unlisted smaller files/subfolders
+  const remainder = Math.max(0, node.sizeBytes - accountedBytes);
+  if (remainder >= minBranchBytes) {
+    childrenOut.push({
+      id: `${node.id}_rest`,
+      name: `${node.name} (demais arquivos)`,
+      path: node.path,
+      isDir: false,
+      sizeBytes: remainder,
+      fileCount: node.fileCount,
+      category: node.category,
+      risk: node.risk,
+      children: [],
+      realNode: node,
+      zoomTarget: node,
+    });
+  }
+
+  return {
+    ...node,
+    children: childrenOut,
+    realNode: node,
+    zoomTarget: node,
+  };
 }
 
 interface FlatTreeRow {
@@ -87,7 +166,12 @@ function flattenTree(
   return out;
 }
 
-export function DiskAnalyzerScreen() {
+interface DiskAnalyzerScreenProps {
+  isVisible: boolean;
+}
+
+export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
+  const { setTaskRunning } = useActivity();
   const { data: overview } = useQuery({
     queryKey: ["system-overview"],
     queryFn: api.getSystemOverview,
@@ -114,9 +198,15 @@ export function DiskAnalyzerScreen() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
-  const [canvasSize, setCanvasSize] = useState({ width: 600, height: 420 });
+  const [canvasSize, setCanvasSize] = useState({ width: 680, height: 460 });
   const listParentRef = useRef<HTMLDivElement | null>(null);
 
+  // Sync running indicator in sidebar
+  useEffect(() => {
+    setTaskRunning("disk", scanning);
+  }, [scanning, setTaskRunning]);
+
+  // Persistent progress listener (stays active even while viewing other tabs)
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     api.onDiskScanProgress((p) => {
@@ -129,83 +219,61 @@ export function DiskAnalyzerScreen() {
     };
   }, []);
 
+  // Measure canvas wrapper safely (ignore 0x0 while tab is hidden)
   useEffect(() => {
     const el = canvasWrapRef.current;
     if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width >= 100 && rect.height >= 100) {
+        setCanvasSize({ width: Math.floor(rect.width), height: Math.floor(rect.height) });
+      }
+    };
+    if (isVisible) measure();
     const obs = new ResizeObserver((entries) => {
       for (const e of entries) {
-        const w = Math.max(300, Math.floor(e.contentRect.width));
-        const h = Math.max(300, Math.floor(e.contentRect.height));
-        setCanvasSize({ width: w, height: h });
+        if (e.contentRect.width >= 100 && e.contentRect.height >= 100) {
+          setCanvasSize({
+            width: Math.floor(e.contentRect.width),
+            height: Math.floor(e.contentRect.height),
+          });
+        }
       }
     });
     obs.observe(el);
     return () => obs.disconnect();
-  }, [result]);
+  }, [result, isVisible]);
 
   const currentZoomNode =
     zoomStack.length > 0 ? zoomStack[zoomStack.length - 1] : result?.root ?? null;
 
-  // Render immediate children of the current folder (edge-to-edge cushion treemap;
-  // aggregates microscopic blocks < 0.35% into one readable tile so there are no unreadable 1px speckles!)
-  const layoutLeaves = useMemo<HierarchyRectangularNode<DiskNode>[]>(() => {
-    if (!currentZoomNode || currentZoomNode.sizeBytes === 0) return [];
-    const rawChildren =
-      currentZoomNode.children.length > 0 ? currentZoomNode.children : [currentZoomNode];
+  // Build true recursive nested Cushion Treemap layout
+  const treemapRoot = useMemo<HierarchyRectangularNode<NestedLeafNode> | null>(() => {
+    if (!currentZoomNode || currentZoomNode.sizeBytes === 0) return null;
+    const nested = buildNestedTree(currentZoomNode, currentZoomNode.sizeBytes, 0, 4);
 
-    const total = rawChildren.reduce((acc, c) => acc + c.sizeBytes, 0) || 1;
-    const minVisibleBytes = total * 0.0035; // 0.35% threshold
-    const kept: DiskNode[] = [];
-    let smallBytes = 0;
-    let smallCount = 0;
-
-    for (const c of rawChildren) {
-      if (c.sizeBytes >= minVisibleBytes || kept.length < 18) {
-        kept.push({ ...c, children: [] });
-      } else {
-        smallBytes += c.sizeBytes;
-        smallCount += 1;
-      }
-    }
-
-    if (smallBytes > 0) {
-      kept.push({
-        id: `small_group_${currentZoomNode.id}`,
-        name: `Outros ${smallCount} itens menores`,
-        path: currentZoomNode.path,
-        isDir: false,
-        sizeBytes: smallBytes,
-        fileCount: smallCount,
-        category: "system",
-        risk: "critical",
-        children: [],
-      });
-    }
-
-    const shallowRoot: DiskNode = {
-      ...currentZoomNode,
-      children: kept,
-    };
-
-    const h = hierarchy<DiskNode>(shallowRoot, (d) =>
-      d.children && d.children.length > 0 ? d.children : null
+    const h = hierarchy<NestedLeafNode>(nested, (d) =>
+      d.children && d.children.length > 0 ? (d.children as NestedLeafNode[]) : null
     )
       .sum((d) => (d.children && d.children.length > 0 ? 0 : Math.max(1, d.sizeBytes)))
       .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
 
-    const tm = treemap<DiskNode>()
+    const tm = treemap<NestedLeafNode>()
       .tile(treemapSquarify)
       .size([canvasSize.width, canvasSize.height])
       .paddingOuter(0)
       .paddingInner(0)
       .round(true);
 
-    return tm(h).leaves();
+    return tm(h);
   }, [currentZoomNode, canvasSize]);
 
+  const layoutLeaves = useMemo(() => (treemapRoot ? treemapRoot.leaves() : []), [treemapRoot]);
+
+  // Paint nested Cushion Treemap (3D radial pillow gradient per leaf + subtle folder group borders)
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !treemapRoot || !isVisible) return;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = canvasSize.width * dpr;
     canvas.height = canvasSize.height * dpr;
@@ -216,62 +284,82 @@ export function DiskAnalyzerScreen() {
     ctx.fillStyle = "#0a0a0c";
     ctx.fillRect(0, 0, canvasSize.width, canvasSize.height);
 
+    // 1. Paint every leaf with 3D Cushion Treemap shading
     for (const leaf of layoutLeaves) {
       const w = leaf.x1 - leaf.x0;
       const h = leaf.y1 - leaf.y0;
       if (w < 1 || h < 1) continue;
 
       const d = leaf.data;
-      const isSelected = selectedNode?.id === d.id;
+      const real = d.realNode;
+      const isSelected =
+        selectedNode &&
+        (selectedNode.id === real.id ||
+          (selectedNode.isDir && real.path.startsWith(selectedNode.path)));
       const isHovered = hoveredNode?.node.id === d.id;
-      const pal = getCushionColors(d);
+      const pal = getCushionColors(real);
 
-      // Authentic Cushion Treemap 3D shading (offset specular highlight -> rich hue -> deep edge)
-      const cx = leaf.x0 + w * 0.36;
-      const cy = leaf.y0 + h * 0.34;
-      const r = Math.max(w, h) * 0.82;
-      const grad = ctx.createRadialGradient(cx, cy, Math.max(1, r * 0.04), cx, cy, Math.max(2, r));
-      grad.addColorStop(0, pal.hi);
-      grad.addColorStop(0.45, pal.fill);
-      grad.addColorStop(1, pal.lo);
-
-      ctx.fillStyle = grad;
+      if (w >= 4 && h >= 4) {
+        const cx = leaf.x0 + w * 0.35;
+        const cy = leaf.y0 + h * 0.33;
+        const r = Math.max(w, h) * 0.85;
+        const grad = ctx.createRadialGradient(cx, cy, Math.max(1, r * 0.04), cx, cy, Math.max(2, r));
+        grad.addColorStop(0, pal.hi);
+        grad.addColorStop(0.45, pal.fill);
+        grad.addColorStop(1, pal.lo);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = pal.fill;
+      }
       ctx.fillRect(leaf.x0, leaf.y0, w, h);
 
-      // Subtle inner bevel for crisp separation without turning small tiles black
-      if (isSelected) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(leaf.x0 + 1.25, leaf.y0 + 1.25, Math.max(0, w - 2.5), Math.max(0, h - 2.5));
-      } else if (isHovered) {
-        ctx.strokeStyle = "rgba(255,255,255,0.85)";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(leaf.x0 + 0.75, leaf.y0 + 0.75, Math.max(0, w - 1.5), Math.max(0, h - 1.5));
-      } else if (w > 4 && h > 4) {
-        ctx.strokeStyle = "rgba(0,0,0,0.38)";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(leaf.x0 + 0.5, leaf.y0 + 0.5, w - 1, h - 1);
+      // Subtle dark inner hairline for cushion separation
+      if (w >= 3 && h >= 3) {
+        ctx.strokeStyle = "rgba(0,0,0,0.34)";
+        ctx.lineWidth = 0.75;
+        ctx.strokeRect(leaf.x0 + 0.375, leaf.y0 + 0.375, w - 0.75, h - 0.75);
       }
 
-      if (w > 58 && h > 22) {
+      if (isSelected) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(leaf.x0 + 1, leaf.y0 + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+      } else if (isHovered) {
+        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(leaf.x0 + 0.75, leaf.y0 + 0.75, Math.max(0, w - 1.5), Math.max(0, h - 1.5));
+      }
+
+      // Crisp label on readable blocks
+      if (w > 64 && h > 22) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(leaf.x0 + 4, leaf.y0 + 3, w - 8, h - 6);
+        ctx.rect(leaf.x0 + 4, leaf.y0 + 2, w - 8, h - 4);
         ctx.clip();
-        ctx.shadowColor = "rgba(0,0,0,0.75)";
+        ctx.shadowColor = "rgba(0,0,0,0.85)";
         ctx.shadowBlur = 3;
         ctx.fillStyle = "#ffffff";
-        ctx.font = "600 11px Inter, Segoe UI, sans-serif";
-        ctx.fillText(d.name, leaf.x0 + 6, leaf.y0 + 15);
-        if (h > 34) {
-          ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.font = "600 10.5px Inter, Segoe UI, sans-serif";
+        ctx.fillText(d.name, leaf.x0 + 5, leaf.y0 + 13);
+        if (h > 32) {
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
           ctx.font = "10px Consolas, monospace";
-          ctx.fillText(formatBytes(d.sizeBytes), leaf.x0 + 6, leaf.y0 + 29);
+          ctx.fillText(formatBytes(d.sizeBytes), leaf.x0 + 5, leaf.y0 + 25);
         }
         ctx.restore();
       }
     }
-  }, [layoutLeaves, canvasSize, selectedNode, hoveredNode]);
+
+    // 2. Subtle luminous framing around top-level folder clusters (depth === 1)
+    for (const group of treemapRoot.children ?? []) {
+      const gw = group.x1 - group.x0;
+      const gh = group.y1 - group.y0;
+      if (gw < 8 || gh < 8) continue;
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(group.x0 + 0.5, group.y0 + 0.5, gw - 1, gh - 1);
+    }
+  }, [treemapRoot, layoutLeaves, canvasSize, selectedNode, hoveredNode, isVisible]);
 
   const hitTestLeaf = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -286,11 +374,6 @@ export function DiskAnalyzerScreen() {
       }
     }
     return null;
-  };
-
-  const findRealChild = (id: string): DiskNode | null => {
-    if (!currentZoomNode) return null;
-    return currentZoomNode.children.find((c) => c.id === id) ?? null;
   };
 
   const flatRows = useMemo(() => {
@@ -383,7 +466,8 @@ export function DiskAnalyzerScreen() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-100">Mapa de Disco</h1>
           <p className="text-xs text-zinc-400">
-            Tamanho por pasta em blocos proporcionais. Duplo clique em uma pasta para abrir.
+            Subpastas e arquivos proporcionais ao tamanho. Duplo clique em qualquer bloco para dar
+            zoom na pasta.
           </p>
         </div>
 
@@ -437,10 +521,13 @@ export function DiskAnalyzerScreen() {
         <div className="rounded-lg border border-white/[0.08] bg-[#111115] p-3 text-xs">
           <div className="flex items-center justify-between text-zinc-200">
             <span className="font-medium">
-              Calculando pastas...{" "}
+              Calculando pastas em paralelo...{" "}
               {progress
                 ? `${progress.scannedDirs.toLocaleString("pt-BR")} pastas · ${progress.scannedFiles.toLocaleString("pt-BR")} arquivos · ${formatBytes(progress.scannedBytes)}`
                 : "Iniciando..."}
+            </span>
+            <span className="text-[11px] text-zinc-500">
+              Você pode navegar em outras abas enquanto continua
             </span>
           </div>
           <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-zinc-800">
@@ -497,7 +584,12 @@ export function DiskAnalyzerScreen() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-zinc-400">
-              {(Object.entries(CATEGORY_COLORS) as [FileCategory, { fill: string; hi: string; lo: string; label: string }][])
+              {(
+                Object.entries(CATEGORY_COLORS) as [
+                  FileCategory,
+                  { fill: string; hi: string; lo: string; label: string },
+                ][]
+              )
                 .slice(0, 7)
                 .map(([key, cfg]) => (
                   <span key={key} className="inline-flex items-center gap-1">
@@ -512,7 +604,7 @@ export function DiskAnalyzerScreen() {
           </div>
 
           <div className="grid min-h-[420px] flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* LEFT: Squarified Folder Treemap */}
+            {/* LEFT: Nested Cushion Treemap */}
             <div
               ref={canvasWrapRef}
               className="relative min-h-[360px] overflow-hidden rounded-xl border border-white/[0.07] bg-[#0a0a0c] lg:col-span-7"
@@ -533,17 +625,18 @@ export function DiskAnalyzerScreen() {
                 onClick={(e) => {
                   const hit = hitTestLeaf(e.clientX, e.clientY);
                   if (hit) {
-                    setSelectedNode(findRealChild(hit.leaf.data.id) ?? hit.leaf.data);
+                    setSelectedNode(hit.leaf.data.realNode);
                   }
                 }}
                 onDoubleClick={(e) => {
                   const hit = hitTestLeaf(e.clientX, e.clientY);
                   if (!hit) return;
-                  const real = findRealChild(hit.leaf.data.id);
-                  if (real && real.isDir && real.children.length > 0) {
-                    setZoomStack((prev) => [...prev, real]);
-                    setExpandedIds((prev) => new Set(prev).add(real.id));
-                    setSelectedNode(real);
+                  const target =
+                    hit.leaf.data.zoomTarget ?? hit.leaf.parent?.data.realNode;
+                  if (target && target.id !== currentZoomNode.id && target.children.length > 0) {
+                    setZoomStack((prev) => [...prev, target]);
+                    setExpandedIds((prev) => new Set(prev).add(target.id));
+                    setSelectedNode(target);
                   }
                 }}
               />
@@ -564,7 +657,7 @@ export function DiskAnalyzerScreen() {
                   </div>
                   <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-emerald-300">
                     <span>{formatBytes(hoveredNode.node.sizeBytes)}</span>
-                    <span>{((hoveredNode.node.sizeBytes / baseSize) * 100).toFixed(1)}%</span>
+                    <span>{((hoveredNode.node.sizeBytes / baseSize) * 100).toFixed(2)}%</span>
                   </div>
                 </div>
               )}

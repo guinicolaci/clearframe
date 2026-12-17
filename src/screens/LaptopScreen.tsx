@@ -16,6 +16,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { api } from "../lib/tauri";
+import { useActivity } from "../context/ActivityContext";
 import type { ScreenId } from "./DashboardScreen";
 
 interface LaptopScreenProps {
@@ -23,6 +24,7 @@ interface LaptopScreenProps {
 }
 
 export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
+  const { setTaskRunning } = useActivity();
   const diagQ = useQuery({
     queryKey: ["laptop-diagnostics"],
     queryFn: api.getLaptopDiagnostics,
@@ -33,6 +35,10 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const [repairLines, setRepairLines] = useState<string[]>([]);
   const [repairRunning, setRepairRunning] = useState(false);
+
+  useEffect(() => {
+    setTaskRunning("laptop", busy || repairRunning);
+  }, [busy, repairRunning, setTaskRunning]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -88,7 +94,7 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-100">
             <Stethoscope className="h-5 w-5 text-zinc-400" />
-            Saúde e Hardware
+            Diagnóstico de Hardware
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
             Diagnóstico de gargalos reais (armazenamento, RAM, temperatura, bateria e integridade do

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { motion, AnimatePresence } from "motion/react";
 import {
   LayoutDashboard,
   Eraser,
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { ClearframeLogo } from "./components/ClearframeLogo";
+import { ActivityProvider, useActivity } from "./context/ActivityContext";
 import { DashboardScreen, type ScreenId } from "./screens/DashboardScreen";
 import { CleanupScreen } from "./screens/CleanupScreen";
 import { DiskAnalyzerScreen } from "./screens/DiskAnalyzerScreen";
@@ -34,9 +34,10 @@ const NAV_ITEMS: { id: ScreenId; labelKey: string; Icon: typeof LayoutDashboard 
   { id: "history", labelKey: "nav.history", Icon: ScrollText },
 ];
 
-export default function App() {
+function AppShell() {
   const { t, i18n } = useTranslation();
   const [screen, setScreen] = useState<ScreenId>("dashboard");
+  const { runningScreens } = useActivity();
 
   const toggleLang = () => {
     const next = i18n.language === "pt-BR" ? "en" : "pt-BR";
@@ -63,21 +64,30 @@ export default function App() {
           <nav className="space-y-0.5">
             {NAV_ITEMS.map(({ id, labelKey, Icon }) => {
               const active = screen === id;
+              const busy = runningScreens.has(id);
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setScreen(id)}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition ${
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13px] font-medium transition ${
                     active
                       ? "bg-white/[0.08] text-zinc-100"
                       : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
                   }`}
                 >
-                  <Icon
-                    className={`h-4 w-4 ${active ? "text-emerald-400" : "text-zinc-500"}`}
-                  />
-                  <span>{t(labelKey)}</span>
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={`h-4 w-4 ${active ? "text-emerald-400" : "text-zinc-500"}`}
+                    />
+                    <span>{t(labelKey)}</span>
+                  </span>
+                  {busy && (
+                    <span
+                      title="Ação em andamento"
+                      className="h-2 w-2 animate-pulse rounded-full bg-emerald-400"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -99,28 +109,41 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main Content */}
+      {/* Main Content — ALL screens stay mounted so ongoing scans, repairs & removals continue when switching tabs */}
       <main className="flex-1 overflow-y-auto px-7 py-6">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={screen}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -3 }}
-            transition={{ duration: 0.14, ease: "easeOut" }}
-            className={screen === "disk" ? "h-full" : "mx-auto max-w-6xl pb-8"}
-          >
-            {screen === "dashboard" && <DashboardScreen onNavigate={setScreen} />}
-            {screen === "cleanup" && <CleanupScreen />}
-            {screen === "disk" && <DiskAnalyzerScreen />}
-            {screen === "startup" && <StartupScreen />}
-            {screen === "debloat" && <DebloatScreen />}
-            {screen === "power" && <PowerAppearanceScreen />}
-            {screen === "laptop" && <LaptopScreen onNavigate={setScreen} />}
-            {screen === "history" && <HistoryScreen />}
-          </motion.div>
-        </AnimatePresence>
+        <div className={screen === "dashboard" ? "mx-auto max-w-6xl pb-8" : "hidden"}>
+          <DashboardScreen onNavigate={setScreen} />
+        </div>
+        <div className={screen === "cleanup" ? "mx-auto max-w-6xl pb-8" : "hidden"}>
+          <CleanupScreen />
+        </div>
+        <div className={screen === "disk" ? "h-full" : "hidden"}>
+          <DiskAnalyzerScreen isVisible={screen === "disk"} />
+        </div>
+        <div className={screen === "startup" ? "mx-auto max-w-6xl pb-8" : "hidden"}>
+          <StartupScreen />
+        </div>
+        <div className={screen === "debloat" ? "mx-auto max-w-6xl pb-8" : "hidden"}>
+          <DebloatScreen />
+        </div>
+        <div className={screen === "power" ? "mx-auto max-w-6xl pb-8" : "hidden"}>
+          <PowerAppearanceScreen />
+        </div>
+        <div className={screen === "laptop" ? "mx-auto max-w-6xl pb-8" : "hidden"}>
+          <LaptopScreen onNavigate={setScreen} />
+        </div>
+        <div className={screen === "history" ? "mx-auto max-w-6xl pb-8" : "hidden"}>
+          <HistoryScreen />
+        </div>
       </main>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ActivityProvider>
+      <AppShell />
+    </ActivityProvider>
   );
 }

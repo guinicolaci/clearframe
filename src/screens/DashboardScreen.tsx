@@ -364,7 +364,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
             <Stethoscope className="h-4 w-4 text-zinc-400" />
-            Saúde e Hardware
+            Diagnóstico
           </div>
           <p className="mt-1.5 text-xs text-zinc-500">
             Gargalos de disco/RAM/temperatura, TRIM em SSD, bateria e sfc/DISM.

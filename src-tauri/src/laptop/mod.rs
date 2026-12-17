@@ -278,7 +278,7 @@ pub fn get_laptop_diagnostics() -> LaptopDiagnostics {
             severity: "high".into(),
             title: "Disco principal é um HDD mecânico".into(),
             detail: "Em HDDs, Windows Search (indexação) e SysMain costumam causar 'Disco em 100%'. Você pode desativá-los com reversão logo abaixo.".into(),
-            honest_impact: "Desativar Search/SysMain reduz travamentos em HDD, mas o maior salto de desempenho real em um notebook antigo é trocar o HDD por um SSD.".into(),
+            honest_impact: "Desativar Search/SysMain reduz travamentos em HDD, mas o maior salto de desempenho real em um PC com disco mecânico é trocar o HDD por um SSD.".into(),
             action_id: Some("hdd_services".into()),
         });
     } else if primary_disk_is_ssd == Some(true) {
@@ -334,7 +334,7 @@ pub fn get_laptop_diagnostics() -> LaptopDiagnostics {
                 cpu_temp_c.unwrap_or(0.0)
             ),
             detail: "Quando o processador esquenta demais, ocorre thermal throttling (queda brusca de clock e FPS).".into(),
-            honest_impact: "Em notebooks antigos, limpeza física das ventoinhas e troca da pasta térmica costumam dar muito mais ganho do que qualquer ajuste de software. Você também pode limitar o estado máximo da CPU a 99% para reduzir o calor.".into(),
+            honest_impact: "Em máquinas com superaquecimento, limpeza física das ventoinhas e troca da pasta térmica costumam dar muito mais ganho do que qualquer ajuste de software. Você também pode limitar o estado máximo da CPU a 99% para reduzir o calor.".into(),
             action_id: Some("cpu_99".into()),
         });
     }
@@ -581,7 +581,7 @@ pub fn set_max_processor_state(percent: u32) -> Result<(bool, String, String), S
     let ok = out1.status.success() && out2.status.success();
     let msg = if ok {
         if percent == 99 {
-            "Estado máximo da CPU definido em 99% (desativa turbo boost agressivo para reduzir calor e ruído em notebooks antigos).".to_string()
+            "Estado máximo da CPU definido em 99% (desativa turbo boost agressivo para reduzir calor e ruído).".to_string()
         } else {
             format!("Estado máximo da CPU definido em {percent}%.")
         }

@@ -12,7 +12,7 @@ export const ptBR = {
     startup: "Inicialização e Processos",
     debloat: "Aplicativos Nativos",
     power: "Energia e Aparência",
-    laptop: "Saúde e Hardware",
+    laptop: "Diagnóstico",
     history: "Histórico e Logs",
   },
   risk: {

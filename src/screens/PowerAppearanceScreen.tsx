@@ -479,7 +479,7 @@ export function PowerAppearanceScreen() {
                 [
                   "windowAnimations",
                   "Animações ao minimizar e maximizar janelas",
-                  "Desligar deixa o sistema mais ágil em notebooks antigos.",
+                  "Desligar deixa o sistema mais ágil em hardware mais modesto.",
                 ],
                 [
                   "shadows",

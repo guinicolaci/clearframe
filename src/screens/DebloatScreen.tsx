@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Boxes,
@@ -12,11 +12,13 @@ import {
 } from "lucide-react";
 import { api } from "../lib/tauri";
 import { formatDateTime } from "../lib/format";
+import { useActivity } from "../context/ActivityContext";
 import type { RemovableApp } from "../types/clearframe";
 import { RiskBadge } from "../components/RiskBadge";
 import { CommandPreview } from "../components/CommandPreview";
 
 export function DebloatScreen() {
+  const { setTaskRunning } = useActivity();
   const [subTab, setSubTab] = useState<"catalog" | "history">("catalog");
   const [createRestorePoint, setCreateRestorePoint] = useState(true);
   const [confirmApp, setConfirmApp] = useState<{ app: RemovableApp; force: boolean } | null>(null);
@@ -24,6 +26,10 @@ export function DebloatScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTaskRunning("debloat", busyId !== null);
+  }, [busyId, setTaskRunning]);
 
   const appsQ = useQuery({
     queryKey: ["removable-apps"],

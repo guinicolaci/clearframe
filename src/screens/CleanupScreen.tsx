@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Eraser,
   Gamepad2,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/tauri";
 import { formatBytes } from "../lib/format";
+import { useActivity } from "../context/ActivityContext";
 import type {
   CleanupCategory,
   CleanupExecutionReport,
@@ -31,6 +32,7 @@ const TAB_CATEGORIES: Record<TabId, CleanupCategory[]> = {
 };
 
 export function CleanupScreen() {
+  const { setTaskRunning } = useActivity();
   const [activeTab, setActiveTab] = useState<TabId>("system");
   const [includeDev, setIncludeDev] = useState(false);
   const [plan, setPlan] = useState<CleanupPlan | null>(null);
@@ -41,6 +43,10 @@ export function CleanupScreen() {
   const [executing, setExecuting] = useState(false);
   const [report, setReport] = useState<CleanupExecutionReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTaskRunning("cleanup", scanning || executing);
+  }, [scanning, executing, setTaskRunning]);
 
   const handleScan = async (withDev = includeDev) => {
     setScanning(true);

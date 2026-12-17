@@ -14,7 +14,7 @@ export const en: TranslationSchema = {
     startup: "Startup & Processes",
     debloat: "Native Apps",
     power: "Power & Appearance",
-    laptop: "Hardware & Health",
+    laptop: "Diagnostics",
     history: "History & Logs",
   },
   risk: {
