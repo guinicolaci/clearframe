@@ -14,6 +14,7 @@ import {
 
 import { ClearframeLogo } from "./components/ClearframeLogo";
 import { ActivityProvider, useActivity } from "./context/ActivityContext";
+import { api } from "./lib/tauri";
 import { DashboardScreen, type ScreenId } from "./screens/DashboardScreen";
 import { CleanupScreen } from "./screens/CleanupScreen";
 import { DiskAnalyzerScreen } from "./screens/DiskAnalyzerScreen";
@@ -92,17 +93,29 @@ function AppShell() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] px-2 pt-3 text-[11px] text-zinc-500">
-          <span className="truncate">feito por Guilherme Nicolaci</span>
-          <button
-            type="button"
-            onClick={toggleLang}
-            title="Trocar idioma / Switch language"
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
-          >
-            <Languages className="h-3 w-3" />
-            {i18n.language === "pt-BR" ? "PT-BR" : "EN"}
-          </button>
+        <div className="space-y-2 border-t border-white/[0.06] px-2 pt-3 text-[11px] text-zinc-500">
+          <div className="flex items-center justify-between">
+            <span>Idioma</span>
+            <button
+              type="button"
+              onClick={toggleLang}
+              title="Trocar idioma / Switch language"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
+            >
+              <Languages className="h-3 w-3" />
+              {i18n.language === "pt-BR" ? "PT-BR" : "EN"}
+            </button>
+          </div>
+          <div className="text-[11px] leading-snug text-zinc-500">
+            feito por{" "}
+            <button
+              type="button"
+              onClick={() => api.openAllowedUrl("https://github.com/guinicolaci/")}
+              className="font-medium text-zinc-300 underline-offset-2 transition hover:text-white hover:underline"
+            >
+              Guilherme Nicolaci
+            </button>
+          </div>
         </div>
       </aside>
 
