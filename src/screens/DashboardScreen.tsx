@@ -58,6 +58,18 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
   const ramTotal = liveQ.data?.ramTotalBytes ?? data?.ramTotalBytes ?? 0;
   const ramPct = liveQ.data?.ramUsagePercent ?? data?.ramUsagePercent ?? 0;
 
+  // Real-time disk free/used space merged with SSD/HDD metadata from overview
+  const overviewSsdByMount = new Map(
+    (data?.disks ?? []).map((d) => [d.mountPoint.toUpperCase(), d.isSsd])
+  );
+  const liveDisks =
+    liveQ.data?.disks && liveQ.data.disks.length > 0
+      ? liveQ.data.disks.map((d) => ({
+          ...d,
+          isSsd: overviewSsdByMount.get(d.mountPoint.toUpperCase()) ?? d.isSsd,
+        }))
+      : (data?.disks ?? []);
+
   const handleRequestAdmin = async () => {
     try {
       await api.relaunchAsAdmin(
@@ -282,7 +294,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {(data?.disks ?? []).map((disk) => {
+          {liveDisks.map((disk) => {
             const usedPct = 100 - disk.freePercent;
             const lowSpace = disk.freePercent < 15;
             return (
@@ -313,11 +325,13 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                 </div>
                 <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
                   <div
-                    className={`h-full rounded-full ${lowSpace ? "bg-amber-400" : "bg-zinc-300"}`}
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      lowSpace ? "bg-amber-400" : "bg-zinc-300"
+                    }`}
                     style={{ width: `${Math.min(100, usedPct)}%` }}
                   />
                 </div>
-                <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-500">
+                <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-500 tabular-nums">
                   <span>
                     {formatBytes(disk.usedBytes)} / {formatBytes(disk.totalBytes)} ({disk.fileSystem}
                     )

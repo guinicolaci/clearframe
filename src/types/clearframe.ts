@@ -89,6 +89,7 @@ export interface LiveMetrics {
   ramUsedBytes: number;
   ramUsagePercent: number;
   processCount: number;
+  disks: DiskSummary[];
 }
 
 export interface SystemOverview {

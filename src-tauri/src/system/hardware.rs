@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
-use sysinfo::Disks;
+use sysinfo::{CpuRefreshKind, DiskKind, DiskRefreshKind, Disks, MemoryRefreshKind, RefreshKind, System};
 
 use crate::cleaner::quick_reclaimable_estimate;
 use crate::system::elevation::{is_elevated, run_powershell};
@@ -14,10 +13,12 @@ pub struct LiveMetrics {
     pub ram_used_bytes: u64,
     pub ram_usage_percent: f64,
     pub process_count: usize,
+    pub disks: Vec<DiskSummary>,
 }
 
 pub struct LiveMetricsState {
     sys: Mutex<System>,
+    disks: Mutex<Disks>,
 }
 
 impl Default for LiveMetricsState {
@@ -30,12 +31,49 @@ impl Default for LiveMetricsState {
         sys.refresh_cpu_usage();
         Self {
             sys: Mutex::new(sys),
+            disks: Mutex::new(Disks::new_with_refreshed_list()),
         }
     }
 }
 
 impl LiveMetricsState {
     pub fn sample(&self) -> LiveMetrics {
+        let disks_snapshot = if let Ok(mut disks) = self.disks.lock() {
+            disks.refresh_specifics(true, DiskRefreshKind::nothing().with_storage());
+            disks
+                .list()
+                .iter()
+                .map(|d| {
+                    let mount = d.mount_point().to_string_lossy().to_string();
+                    let total = d.total_space();
+                    let avail = d.available_space();
+                    let used = total.saturating_sub(avail);
+                    let free_pct = if total > 0 {
+                        (avail as f64 / total as f64) * 100.0
+                    } else {
+                        0.0
+                    };
+                    let is_ssd = match d.kind() {
+                        DiskKind::SSD => Some(true),
+                        DiskKind::HDD => Some(false),
+                        DiskKind::Unknown(_) => None,
+                    };
+                    DiskSummary {
+                        mount_point: mount,
+                        name: d.name().to_string_lossy().to_string(),
+                        file_system: d.file_system().to_string_lossy().to_string(),
+                        total_bytes: total,
+                        available_bytes: avail,
+                        used_bytes: used,
+                        free_percent: free_pct,
+                        is_ssd,
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         let Ok(mut sys) = self.sys.lock() else {
             return LiveMetrics {
                 cpu_usage_percent: 0.0,
@@ -43,6 +81,7 @@ impl LiveMetricsState {
                 ram_used_bytes: 0,
                 ram_usage_percent: 0.0,
                 process_count: 0,
+                disks: disks_snapshot,
             };
         };
         sys.refresh_cpu_usage();
@@ -60,6 +99,7 @@ impl LiveMetricsState {
             ram_used_bytes: ram_used,
             ram_usage_percent: ram_pct,
             process_count: sys.processes().len(),
+            disks: disks_snapshot,
         }
     }
 }
