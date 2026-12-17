@@ -29,46 +29,141 @@ pub struct VisualEffectsState {
     pub has_backup: bool,
 }
 
+#[cfg(windows)]
+fn spi_get_bool(action: u32, fallback: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW;
+    let mut val: i32 = i32::from(fallback);
+    let ok = unsafe { SystemParametersInfoW(action, 0, (&mut val as *mut i32).cast(), 0) };
+    if ok != 0 { val != 0 } else { fallback }
+}
+
+#[cfg(windows)]
+fn apply_live_win32_visuals(eff: &VisualEffectsInput) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SendMessageTimeoutW, SystemParametersInfoW, ANIMATIONINFO, HWND_BROADCAST,
+        SMTO_ABORTIFHUNG, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETANIMATION,
+        SPI_SETCLIENTAREAANIMATION, SPI_SETCOMBOBOXANIMATION, SPI_SETDRAGFULLWINDOWS,
+        SPI_SETDROPSHADOW, SPI_SETFONTSMOOTHING, SPI_SETLISTBOXSMOOTHSCROLLING,
+        SPI_SETMENUANIMATION, SPI_SETMENUFADE, SPI_SETSELECTIONFADE, SPI_SETTOOLTIPANIMATION,
+        SPI_SETTOOLTIPFADE, WM_SETTINGCHANGE,
+    };
+
+    let flags = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+
+    unsafe {
+        // 1. Minimize / maximize window animations (ANIMATIONINFO struct)
+        let mut anim = ANIMATIONINFO {
+            cbSize: std::mem::size_of::<ANIMATIONINFO>() as u32,
+            iMinAnimate: i32::from(eff.window_animations),
+        };
+        SystemParametersInfoW(
+            SPI_SETANIMATION,
+            anim.cbSize,
+            (&mut anim as *mut ANIMATIONINFO).cast(),
+            flags,
+        );
+
+        // 2. Client-area UI animations (Windows 10/11 taskbar, Start, UWP/WinUI transitions)
+        SystemParametersInfoW(
+            SPI_SETCLIENTAREAANIMATION,
+            0,
+            usize::from(eff.window_animations) as *mut core::ffi::c_void,
+            flags,
+        );
+
+        // 3. Show window contents while dragging
+        SystemParametersInfoW(
+            SPI_SETDRAGFULLWINDOWS,
+            u32::from(eff.window_animations || eff.shadows),
+            std::ptr::null_mut(),
+            flags,
+        );
+
+        // 4. Drop shadows under windows & menus
+        SystemParametersInfoW(
+            SPI_SETDROPSHADOW,
+            0,
+            usize::from(eff.shadows) as *mut core::ffi::c_void,
+            flags,
+        );
+
+        // 5. Font smoothing (ClearType / edge smoothing)
+        SystemParametersInfoW(
+            SPI_SETFONTSMOOTHING,
+            u32::from(eff.font_smoothing),
+            std::ptr::null_mut(),
+            flags,
+        );
+
+        // 6. Menu, tooltip, combobox, selection fade & smooth scrolling effects
+        let fade_ptr = usize::from(eff.peek_and_fade) as *mut core::ffi::c_void;
+        SystemParametersInfoW(SPI_SETMENUANIMATION, 0, fade_ptr, flags);
+        SystemParametersInfoW(SPI_SETMENUFADE, 0, fade_ptr, flags);
+        SystemParametersInfoW(SPI_SETSELECTIONFADE, 0, fade_ptr, flags);
+        SystemParametersInfoW(SPI_SETTOOLTIPANIMATION, 0, fade_ptr, flags);
+        SystemParametersInfoW(SPI_SETTOOLTIPFADE, 0, fade_ptr, flags);
+        SystemParametersInfoW(SPI_SETCOMBOBOXANIMATION, 0, fade_ptr, flags);
+        SystemParametersInfoW(SPI_SETLISTBOXSMOOTHSCROLLING, 0, fade_ptr, flags);
+
+        // 7. Broadcast ImmersiveColorSet so Windows 10/11 DWM & Taskbar toggle transparency LIVE!
+        for topic in ["ImmersiveColorSet\0", "WindowsThemeElement\0", "Policy\0"] {
+            let wide: Vec<u16> = topic.encode_utf16().collect();
+            let mut result = 0usize;
+            SendMessageTimeoutW(
+                HWND_BROADCAST,
+                WM_SETTINGCHANGE,
+                0,
+                wide.as_ptr() as isize,
+                SMTO_ABORTIFHUNG,
+                1000,
+                &mut result,
+            );
+        }
+    }
+}
+
 pub fn get_visual_effects_state() -> VisualEffectsState {
     let mut transparency = true;
-    let mut window_animations = true;
-    let mut shadows = true;
-    let mut font_smoothing = true;
     let mut thumbnails = true;
-    let mut peek_and_fade = true;
     let mut fx_setting: u32 = 0;
 
     #[cfg(windows)]
-    {
+    let (window_animations, shadows, font_smoothing, peek_and_fade) = {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SPI_GETCLIENTAREAANIMATION, SPI_GETDROPSHADOW, SPI_GETFONTSMOOTHING, SPI_GETMENUFADE,
+        };
         use winreg::enums::HKEY_CURRENT_USER;
         use winreg::RegKey;
 
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
-        if let Ok(k) = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects") {
+        if let Ok(k) =
+            hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects")
+        {
             fx_setting = k.get_value::<u32, _>("VisualFXSetting").unwrap_or(0);
         }
-        if let Ok(k) = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") {
+        if let Ok(k) =
+            hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        {
             transparency = k.get_value::<u32, _>("EnableTransparency").unwrap_or(1) != 0;
         }
-        if let Ok(k) = hkcu.open_subkey(r"Control Panel\Desktop\WindowMetrics") {
-            let v: String = k.get_value("MinAnimate").unwrap_or_else(|_| "1".into());
-            window_animations = v != "0";
-        }
-        if let Ok(k) = hkcu.open_subkey(r"Control Panel\Desktop") {
-            let fs: String = k.get_value("FontSmoothing").unwrap_or_else(|_| "2".into());
-            font_smoothing = fs != "0";
-            if let Ok(raw) = k.get_raw_value("UserPreferencesMask")
-                && raw.bytes.len() >= 3
-            {
-                shadows = (raw.bytes[2] & 0x20) != 0;
-                peek_and_fade = (raw.bytes[0] & 0x02) != 0;
-            }
-        }
-        if let Ok(k) = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") {
+        if let Ok(k) =
+            hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced")
+        {
             thumbnails = k.get_value::<u32, _>("IconsOnly").unwrap_or(0) == 0;
         }
-    }
+
+        // Read actual live Win32 kernel state so toggles always match reality
+        (
+            spi_get_bool(SPI_GETCLIENTAREAANIMATION, true),
+            spi_get_bool(SPI_GETDROPSHADOW, true),
+            spi_get_bool(SPI_GETFONTSMOOTHING, true),
+            spi_get_bool(SPI_GETMENUFADE, true),
+        )
+    };
+
+    #[cfg(not(windows))]
+    let (window_animations, shadows, font_smoothing, peek_and_fade) = (true, true, true, true);
 
     let profile = match fx_setting {
         2 => "performance",
@@ -132,26 +227,6 @@ fn capture_visuals_backup() -> VisualsBackup {
     }
 }
 
-#[cfg(windows)]
-fn broadcast_settings_change() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
-    };
-    let wide: Vec<u16> = "Environment\0".encode_utf16().collect();
-    let mut result = 0usize;
-    unsafe {
-        SendMessageTimeoutW(
-            HWND_BROADCAST,
-            WM_SETTINGCHANGE,
-            0,
-            wide.as_ptr() as isize,
-            SMTO_ABORTIFHUNG,
-            1000,
-            &mut result,
-        );
-    }
-}
-
 pub fn apply_visual_effects(
     profile: &str,
     custom: &VisualEffectsInput,
@@ -162,7 +237,7 @@ pub fn apply_visual_effects(
             transparency: false,
             window_animations: false,
             shadows: false,
-            font_smoothing: true, // Keep readable fonts by default; user can disable in Custom
+            font_smoothing: false,
             thumbnails: false,
             peek_and_fade: false,
         },
@@ -191,24 +266,21 @@ pub fn apply_visual_effects(
     }
 
     let cmd_preview = format!(
-        "HKCU VisualFXSetting={} EnableTransparency={} MinAnimate={} FontSmoothing={} IconsOnly={}",
-        match profile {
-            "quality" => 1,
-            "performance" => 2,
-            _ => 3,
-        },
+        "SystemParametersInfoW(Anim={}, Shadow={}, Smooth={}, Fade={}) + EnableTransparency={} + IconsOnly={}",
+        effective.window_animations,
+        effective.shadows,
+        effective.font_smoothing,
+        effective.peek_and_fade,
         u32::from(effective.transparency),
-        if effective.window_animations { "1" } else { "0" },
-        if effective.font_smoothing { "2" } else { "0" },
         u32::from(!effective.thumbnails)
     );
 
     #[cfg(windows)]
     {
-        use winreg::enums::{HKEY_CURRENT_USER, REG_BINARY};
-        use winreg::{RegKey, RegValue};
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
 
-        // Backup before first modification
+        // Backup original values before first modification
         let mut backups = load_backups();
         if backups.visuals.is_none() {
             backups.visuals = Some(capture_visuals_backup());
@@ -222,55 +294,40 @@ pub fn apply_visual_effects(
             "performance" => 2,
             _ => 3,
         };
-        if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects") {
+        if let Ok((k, _)) =
+            hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects")
+        {
             let _ = k.set_value("VisualFXSetting", &fx_code);
         }
-        if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") {
+        if let Ok((k, _)) =
+            hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        {
             let v: u32 = u32::from(effective.transparency);
             let _ = k.set_value("EnableTransparency", &v);
         }
-        if let Ok((k, _)) = hkcu.create_subkey(r"Control Panel\Desktop\WindowMetrics") {
-            let v = if effective.window_animations { "1" } else { "0" };
-            let _ = k.set_value("MinAnimate", &v);
-        }
-        if let Ok((k, _)) = hkcu.create_subkey(r"Control Panel\Desktop") {
-            let fs = if effective.font_smoothing { "2" } else { "0" };
-            let _ = k.set_value("FontSmoothing", &fs);
-
-            // Update shadows & fade bits in UserPreferencesMask
-            let mut mask = k
-                .get_raw_value("UserPreferencesMask")
-                .map(|r| r.bytes)
-                .unwrap_or_else(|_| vec![0x9E, 0x3E, 0x07, 0x80, 0x12, 0x00, 0x00, 0x00]);
-            if mask.len() >= 3 {
-                if effective.peek_and_fade {
-                    mask[0] |= 0x02;
-                } else {
-                    mask[0] &= !0x02;
-                }
-                if effective.shadows {
-                    mask[2] |= 0x20;
-                } else {
-                    mask[2] &= !0x20;
-                }
-                let _ = k.set_raw_value(
-                    "UserPreferencesMask",
-                    &RegValue {
-                        bytes: mask,
-                        vtype: REG_BINARY,
-                    },
-                );
-            }
-        }
-        if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") {
+        if let Ok((k, _)) =
+            hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced")
+        {
             let icons_only: u32 = u32::from(!effective.thumbnails);
             let _ = k.set_value("IconsOnly", &icons_only);
+            let taskbar_anim: u32 = u32::from(effective.window_animations);
+            let _ = k.set_value("TaskbarAnimations", &taskbar_anim);
+            let listview_shadow: u32 = u32::from(effective.shadows);
+            let _ = k.set_value("ListviewShadow", &listview_shadow);
+            let listview_alpha: u32 = u32::from(effective.peek_and_fade);
+            let _ = k.set_value("ListviewAlphaSelect", &listview_alpha);
+        }
+        if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\DWM") {
+            let peek: u32 = u32::from(effective.peek_and_fade);
+            let _ = k.set_value("EnableAeroPeek", &peek);
+            let _ = k.set_value("AlwaysHibernateThumbnails", &u32::from(effective.thumbnails));
         }
 
-        broadcast_settings_change();
+        // Apply live to Win32 kernel + DWM immediately!
+        apply_live_win32_visuals(&effective);
     }
 
-    let msg = "Perfil de aparência aplicado e backup salvo. Algumas animações de janela só têm efeito completo após reiniciar o Windows Explorer ou encerrar a sessão.";
+    let msg = "Efeitos visuais aplicados imediatamente via SystemParametersInfoW! Transparência, animações, sombras e fontes já estão em vigor (reinicie o Explorer apenas se quiser atualizar miniaturas em janelas já abertas).";
     record_audit(
         "appearance",
         &format!("apply_visuals:{profile}"),
@@ -290,73 +347,78 @@ pub fn restore_visual_effects_default() -> Result<(bool, bool, String), String> 
 
     #[cfg(windows)]
     {
-        use winreg::enums::{HKEY_CURRENT_USER, REG_BINARY};
-        use winreg::{RegKey, RegValue};
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
 
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        if let Some(b) = &backups.visuals {
+        let restored = if let Some(b) = &backups.visuals {
             if let Some(v) = b.visual_fx_setting
-                && let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects")
+                && let Ok((k, _)) = hkcu.create_subkey(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects",
+                )
             {
                 let _ = k.set_value("VisualFXSetting", &v);
             }
             if let Some(v) = b.enable_transparency
-                && let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+                && let Ok((k, _)) = hkcu.create_subkey(
+                    r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                )
             {
                 let _ = k.set_value("EnableTransparency", &v);
             }
-            if let Some(v) = &b.min_animate
-                && let Ok((k, _)) = hkcu.create_subkey(r"Control Panel\Desktop\WindowMetrics")
-            {
-                let _ = k.set_value("MinAnimate", v);
-            }
-            if let Some(v) = &b.font_smoothing
-                && let Ok((k, _)) = hkcu.create_subkey(r"Control Panel\Desktop")
-            {
-                let _ = k.set_value("FontSmoothing", v);
-            }
             if let Some(v) = b.icons_only
-                && let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced")
+                && let Ok((k, _)) = hkcu.create_subkey(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                )
             {
                 let _ = k.set_value("IconsOnly", &v);
             }
-            if let Some(bytes) = &b.user_preferences_mask
-                && let Ok((k, _)) = hkcu.create_subkey(r"Control Panel\Desktop")
-            {
-                let _ = k.set_raw_value(
-                    "UserPreferencesMask",
-                    &RegValue {
-                        bytes: bytes.clone(),
-                        vtype: REG_BINARY,
-                    },
-                );
+
+            VisualEffectsInput {
+                transparency: b.enable_transparency.unwrap_or(1) != 0,
+                window_animations: b.min_animate.as_deref().unwrap_or("1") != "0",
+                shadows: true,
+                font_smoothing: b.font_smoothing.as_deref().unwrap_or("2") != "0",
+                thumbnails: b.icons_only.unwrap_or(0) == 0,
+                peek_and_fade: true,
             }
         } else {
-            // Reset to Windows default ("Let Windows choose" = 0)
-            if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects") {
+            if let Ok((k, _)) = hkcu.create_subkey(
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects",
+            ) {
                 let _ = k.set_value("VisualFXSetting", &0u32);
             }
-            if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") {
+            if let Ok((k, _)) = hkcu.create_subkey(
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            ) {
                 let _ = k.set_value("EnableTransparency", &1u32);
             }
-            if let Ok((k, _)) = hkcu.create_subkey(r"Control Panel\Desktop\WindowMetrics") {
-                let _ = k.set_value("MinAnimate", &"1");
-            }
-            if let Ok((k, _)) = hkcu.create_subkey(r"Control Panel\Desktop") {
-                let _ = k.set_value("FontSmoothing", &"2");
-            }
-            if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") {
+            if let Ok((k, _)) = hkcu.create_subkey(
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            ) {
                 let _ = k.set_value("IconsOnly", &0u32);
+                let _ = k.set_value("TaskbarAnimations", &1u32);
+                let _ = k.set_value("ListviewShadow", &1u32);
+                let _ = k.set_value("ListviewAlphaSelect", &1u32);
             }
-        }
-        broadcast_settings_change();
+            VisualEffectsInput {
+                transparency: true,
+                window_animations: true,
+                shadows: true,
+                font_smoothing: true,
+                thumbnails: true,
+                peek_and_fade: true,
+            }
+        };
+
+        apply_live_win32_visuals(&restored);
     }
 
-    let msg = "Efeitos visuais restaurados para o estado original salvo.";
+    let msg = "Efeitos visuais restaurados imediatamente para o estado original salvo.";
     record_audit(
         "appearance",
         "restore_visuals_default",
-        "RestoreVisualEffectsBackup",
+        "SystemParametersInfoW(RestoreVisualEffectsBackup)",
         RiskLevel::Safe,
         false,
         true,

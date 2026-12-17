@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Gamepad2,
   RefreshCw,
+  X,
 } from "lucide-react";
 import { api } from "../lib/tauri";
 import type { AppearanceProfileId } from "../types/clearframe";
@@ -32,12 +33,12 @@ const PROFILE_PRESETS: Record<
 > = {
   performance: {
     title: "Melhor desempenho",
-    subtitle: "Desliga transparências, animações, sombras e miniaturas. Ideal para GPU integrada fraca.",
+    subtitle: "Desliga transparências, animações, sombras, suavização e miniaturas (igual ao ajuste nativo do Windows).",
     values: {
       transparency: false,
       windowAnimations: false,
       shadows: false,
-      fontSmoothing: true,
+      fontSmoothing: false,
       thumbnails: false,
       peekAndFade: false,
     },
@@ -94,7 +95,12 @@ export function PowerAppearanceScreen() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [lastCmd, setLastCmd] = useState<string | null>(null);
-  const [needsExplorerRestart, setNeedsExplorerRestart] = useState(false);
+  const [visualsModal, setVisualsModal] = useState<{
+    title: string;
+    message: string;
+    command: string | null;
+  } | null>(null);
+  const [restartingExplorer, setRestartingExplorer] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -155,9 +161,12 @@ export function PowerAppearanceScreen() {
     setFeedback(null);
     try {
       const res = await api.applyVisualEffects(selectedProfile, customEffects, false);
-      setFeedback(res.message);
       setLastCmd(res.command);
-      setNeedsExplorerRestart(res.needsExplorerRestart);
+      setVisualsModal({
+        title: "Appearance applied",
+        message: res.message,
+        command: res.command,
+      });
       visualsQ.refetch();
     } catch (e) {
       setError(String(e));
@@ -171,8 +180,11 @@ export function PowerAppearanceScreen() {
     setError(null);
     try {
       const res = await api.restoreVisualEffectsDefault();
-      setFeedback(res.message);
-      setNeedsExplorerRestart(res.needsExplorerRestart);
+      setVisualsModal({
+        title: "Default appearance restored",
+        message: res.message,
+        command: "SystemParametersInfoW(RestoreVisualEffectsBackup)",
+      });
       visualsQ.refetch();
     } catch (e) {
       setError(String(e));
@@ -190,27 +202,11 @@ export function PowerAppearanceScreen() {
 
       {feedback && (
         <div className="space-y-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              {feedback}
-            </span>
-            {needsExplorerRestart && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await api.restartExplorer();
-                  setNeedsExplorerRestart(false);
-                  setFeedback("Windows Explorer reiniciado — efeitos aplicados.");
-                }}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 font-semibold text-zinc-950 hover:bg-emerald-400"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Reiniciar Explorer agora
-              </button>
-            )}
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{feedback}</span>
           </div>
-          {lastCmd && <CommandPreview command={lastCmd} label="Último comando executado" />}
+          {lastCmd && <CommandPreview command={lastCmd} label="Command executed" />}
         </div>
       )}
 
@@ -527,12 +523,73 @@ export function PowerAppearanceScreen() {
                 onClick={handleApplyVisuals}
                 className="rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
               >
-                {busy ? "Aplicando..." : "Aplicar perfil de aparência"}
+                {busy ? t("power.applying") : t("power.applyProfile")}
               </button>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Post-Apply Confirmation Modal */}
+      {visualsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg overflow-hidden rounded-xl border border-zinc-800 bg-[#111115] shadow-2xl">
+            <div className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                <h3 className="text-sm font-semibold text-zinc-100">{visualsModal.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVisualsModal(null)}
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 px-5 py-4 text-xs text-zinc-300">
+              <p className="leading-relaxed">{visualsModal.message}</p>
+              <p className="text-zinc-400">
+                Transparency, animations, shadows, and font smoothing take effect immediately via
+                Windows API. Restarting Explorer is optional (only needed to refresh folder
+                thumbnails or taskbar caches on already-open windows).
+              </p>
+              {visualsModal.command && (
+                <CommandPreview command={visualsModal.command} label="Win32 API / Registry applied" />
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-800 bg-zinc-950/60 px-5 py-3.5 text-xs">
+              <button
+                type="button"
+                disabled={restartingExplorer}
+                onClick={async () => {
+                  setRestartingExplorer(true);
+                  try {
+                    await api.restartExplorer();
+                    setVisualsModal(null);
+                    setFeedback("Windows Explorer restarted and visual effects refreshed.");
+                  } finally {
+                    setRestartingExplorer(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3.5 py-2 font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${restartingExplorer ? "animate-spin" : ""}`} />
+                {restartingExplorer ? "Restarting..." : "Restart Windows Explorer"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisualsModal(null)}
+                className="rounded-lg bg-zinc-100 px-4 py-2 font-semibold text-zinc-950 hover:bg-white"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
