@@ -85,9 +85,9 @@ function buildNestedTree(
   node: DiskNode,
   rootTotal: number,
   depth = 0,
-  maxDepth = 4
+  maxDepth = 8
 ): NestedLeafNode {
-  const minBranchBytes = rootTotal * 0.0006; // 0.06% of current view
+  const minBranchBytes = rootTotal * 0.0005; // 0.05% of current view
 
   if (!node.isDir || node.children.length === 0 || depth >= maxDepth || node.sizeBytes < minBranchBytes * 2) {
     return {
@@ -150,6 +150,15 @@ interface FlatTreeRow {
   hasChildren: boolean;
 }
 
+function findAncestorPath(root: DiskNode, targetId: string): string[] | null {
+  if (root.id === targetId) return [root.id];
+  for (const child of root.children) {
+    const sub = findAncestorPath(child, targetId);
+    if (sub) return [root.id, ...sub];
+  }
+  return null;
+}
+
 function flattenTree(
   root: DiskNode,
   expanded: Set<string>,
@@ -192,6 +201,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
   } | null>(null);
 
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [explainAnswer, setExplainAnswer] = useState<CanIDeleteAnswer | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -247,10 +257,10 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
   const currentZoomNode =
     zoomStack.length > 0 ? zoomStack[zoomStack.length - 1] : result?.root ?? null;
 
-  // Build true recursive nested Cushion Treemap layout
+  // Build true recursive nested Cushion Treemap layout (up to depth 8 so AppData\Local\... subdivides!)
   const treemapRoot = useMemo<HierarchyRectangularNode<NestedLeafNode> | null>(() => {
     if (!currentZoomNode || currentZoomNode.sizeBytes === 0) return null;
-    const nested = buildNestedTree(currentZoomNode, currentZoomNode.sizeBytes, 0, 4);
+    const nested = buildNestedTree(currentZoomNode, currentZoomNode.sizeBytes, 0, 8);
 
     const h = hierarchy<NestedLeafNode>(nested, (d) =>
       d.children && d.children.length > 0 ? (d.children as NestedLeafNode[]) : null
@@ -387,6 +397,34 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
     estimateSize: () => 34,
     overscan: 12,
   });
+
+  // When a block is clicked on the left treemap, automatically scroll the right-hand tree to it!
+  useEffect(() => {
+    if (!scrollTargetId) return;
+    const idx = flatRows.findIndex((r) => r.node.id === scrollTargetId);
+    if (idx >= 0) {
+      rowVirtualizer.scrollToIndex(idx, { align: "center" });
+      setScrollTargetId(null);
+    }
+  }, [scrollTargetId, flatRows, rowVirtualizer]);
+
+  const selectAndRevealInTree = (node: DiskNode) => {
+    setSelectedNode(node);
+    if (currentZoomNode) {
+      const chain = findAncestorPath(currentZoomNode, node.id);
+      if (chain && chain.length > 0) {
+        setExpandedIds((prev) => {
+          const next = new Set(prev);
+          // Expand all ancestors (and the clicked folder itself if it has children)
+          for (const id of chain) {
+            next.add(id);
+          }
+          return next;
+        });
+        setScrollTargetId(node.id);
+      }
+    }
+  };
 
   const handleStartScan = async (overridePath?: string) => {
     const pathToScan = (overridePath ?? targetPath).trim();
@@ -625,7 +663,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
                 onClick={(e) => {
                   const hit = hitTestLeaf(e.clientX, e.clientY);
                   if (hit) {
-                    setSelectedNode(hit.leaf.data.realNode);
+                    selectAndRevealInTree(hit.leaf.data.realNode);
                   }
                 }}
                 onDoubleClick={(e) => {

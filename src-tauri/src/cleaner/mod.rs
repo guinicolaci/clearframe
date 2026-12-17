@@ -14,6 +14,7 @@ use crate::safety::plan::{
     CleanupActionKind, CleanupCategory, CleanupPlan, CleanupTargetItem, MatchedFile, PlanStore,
 };
 use crate::safety::risk::RiskLevel;
+use crate::system::elevation::run_powershell;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -161,6 +162,79 @@ fn measure_directory(
     (total_bytes, file_count, matched)
 }
 
+/// Measures the Windows Recycle Bin size, item count, and largest items via Shell.Application.
+fn measure_recycle_bin() -> (u64, u64, Vec<MatchedFile>) {
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$shell = New-Object -ComObject Shell.Application
+$bin = $shell.NameSpace(10)
+$items = @($bin.Items())
+$total = [int64]0
+$list = New-Object System.Collections.ArrayList
+foreach ($it in $items) {
+    $sz = [int64]$it.Size
+    if ($sz -lt 0) { $sz = 0 }
+    $total += $sz
+    [void]$list.Add([PSCustomObject]@{ name = [string]$it.Name; path = [string]$it.Path; sizeBytes = $sz })
+}
+$top = @($list | Sort-Object sizeBytes -Descending | Select-Object -First 40)
+[PSCustomObject]@{
+    totalBytes = $total
+    count = $items.Count
+    files = $top
+} | ConvertTo-Json -Depth 3 -Compress
+"#;
+
+    let Ok(out) = run_powershell(script) else {
+        return (0, 0, Vec::new());
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(text.trim()) else {
+        return (0, 0, Vec::new());
+    };
+    let total = val["totalBytes"].as_u64().unwrap_or(0);
+    let count = val["count"].as_u64().unwrap_or(0);
+    let files = match &val["files"] {
+        serde_json::Value::Array(arr) => arr
+            .iter()
+            .filter_map(|x| {
+                Some(MatchedFile {
+                    name: x["name"].as_str()?.to_string(),
+                    path: x["path"].as_str().unwrap_or("").to_string(),
+                    size_bytes: x["sizeBytes"].as_u64().unwrap_or(0),
+                })
+            })
+            .collect(),
+        serde_json::Value::Object(obj) => {
+            if let Some(name) = obj.get("name").and_then(|v| v.as_str()) {
+                vec![MatchedFile {
+                    name: name.to_string(),
+                    path: obj
+                        .get("path")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    size_bytes: obj.get("sizeBytes").and_then(|v| v.as_u64()).unwrap_or(0),
+                }]
+            } else {
+                Vec::new()
+            }
+        }
+        _ => Vec::new(),
+    };
+
+    (total, count, files)
+}
+
+fn empty_recycle_bin() -> Result<(), String> {
+    let out = run_powershell("Clear-RecycleBin -Force -ErrorAction SilentlyContinue")?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
 fn build_catalog() -> Vec<TargetSpec> {
     let local_app = env_path("LOCALAPPDATA").unwrap_or_else(|| PathBuf::from(r"C:\Users\Public"));
     let roaming_app = env_path("APPDATA").unwrap_or_else(|| PathBuf::from(r"C:\Users\Public"));
@@ -260,6 +334,24 @@ fn build_catalog() -> Vec<TargetSpec> {
             requires_admin: true,
             reversible: false,
             warning: None,
+        },
+        TargetSpec {
+            id: "sys_recycle_bin",
+            name: "Lixeira do Windows",
+            category: CleanupCategory::System,
+            description: "Arquivos e pastas excluídos que ainda ocupam espaço na Lixeira.",
+            explanation: "Itens enviados para a Lixeira continuam ocupando espaço no disco até ela ser esvaziada.",
+            consequence: "Esvazia a Lixeira permanentemente. Revise os arquivos listados antes de confirmar.",
+            paths: vec![PathBuf::from(r"C:\$Recycle.Bin")],
+            file_prefix_filter: None,
+            min_age_days: None,
+            extensions_filter: None,
+            risk: RiskLevel::Caution,
+            action: CleanupActionKind::EmptyRecycleBin,
+            default_selected: false,
+            requires_admin: false,
+            reversible: false,
+            warning: Some("Esvaziar a Lixeira remove esses itens permanentemente — confira a lista antes de confirmar."),
         },
         TargetSpec {
             id: "sys_old_installers",
@@ -575,32 +667,41 @@ pub fn create_cleanup_plan(
             continue;
         }
 
-        let mut item_bytes = 0u64;
-        let mut item_files = 0u64;
-        let mut existing_paths = Vec::new();
-        let mut matched_files = Vec::new();
+        let (item_bytes, item_files, existing_paths, matched_files) =
+            if spec.action == CleanupActionKind::EmptyRecycleBin {
+                let (b, c, mf) = measure_recycle_bin();
+                (b, c, vec!["Lixeira do Windows ($Recycle.Bin)".to_string()], mf)
+            } else {
+                let mut item_bytes = 0u64;
+                let mut item_files = 0u64;
+                let mut existing_paths = Vec::new();
+                let mut matched_files = Vec::new();
 
-        for p in &spec.paths {
-            if p.exists() {
-                let (b, c, mf) = measure_directory(
-                    p,
-                    spec.file_prefix_filter,
-                    spec.min_age_days,
-                    spec.extensions_filter,
-                );
-                item_bytes = item_bytes.saturating_add(b);
-                item_files = item_files.saturating_add(c);
-                existing_paths.push(p.to_string_lossy().to_string());
-                matched_files.extend(mf);
-            }
-        }
-        matched_files.sort_unstable_by_key(|a| std::cmp::Reverse(a.size_bytes));
-        matched_files.truncate(50);
+                for p in &spec.paths {
+                    if p.exists() {
+                        let (b, c, mf) = measure_directory(
+                            p,
+                            spec.file_prefix_filter,
+                            spec.min_age_days,
+                            spec.extensions_filter,
+                        );
+                        item_bytes = item_bytes.saturating_add(b);
+                        item_files = item_files.saturating_add(c);
+                        existing_paths.push(p.to_string_lossy().to_string());
+                        matched_files.extend(mf);
+                    }
+                }
+                matched_files.sort_unstable_by_key(|a| std::cmp::Reverse(a.size_bytes));
+                matched_files.truncate(50);
+                (item_bytes, item_files, existing_paths, matched_files)
+            };
 
         let cmd_preview = if existing_paths.is_empty() {
             "Nenhum diretório encontrado nesta máquina.".to_string()
         } else if spec.action == CleanupActionKind::Blocked {
             "docker system prune".to_string()
+        } else if spec.action == CleanupActionKind::EmptyRecycleBin {
+            "Clear-RecycleBin -Force".to_string()
         } else if spec.action == CleanupActionKind::MoveToTrash {
             format!("MoveToRecycleBin:\n{}", existing_paths.join("\n"))
         } else {
@@ -808,20 +909,39 @@ pub fn execute_validated_plan(
         let mut freed = 0u64;
         let mut removed = 0u64;
         let mut skipped = 0u64;
+        let mut item_ok = true;
+        let mut custom_err: Option<String> = None;
 
-        for p_str in &item.paths {
-            let p = PathBuf::from(p_str);
-            let (f, r, s) = clean_root_safely(&p, item.action, prefix, min_age, exts);
-            freed = freed.saturating_add(f);
-            removed = removed.saturating_add(r);
-            skipped = skipped.saturating_add(s);
+        if item.action == CleanupActionKind::EmptyRecycleBin {
+            match empty_recycle_bin() {
+                Ok(()) => {
+                    freed = item.size_bytes;
+                    removed = item.file_count;
+                }
+                Err(e) => {
+                    item_ok = false;
+                    custom_err = Some(format!("Falha ao esvaziar Lixeira: {e}"));
+                }
+            }
+        } else {
+            for p_str in &item.paths {
+                let p = PathBuf::from(p_str);
+                let (f, r, s) = clean_root_safely(&p, item.action, prefix, min_age, exts);
+                freed = freed.saturating_add(f);
+                removed = removed.saturating_add(r);
+                skipped = skipped.saturating_add(s);
+            }
         }
 
         total_freed = total_freed.saturating_add(freed);
         total_removed = total_removed.saturating_add(removed);
         total_skipped = total_skipped.saturating_add(skipped);
 
-        let msg = if skipped > 0 {
+        let msg = if let Some(err) = custom_err {
+            err
+        } else if item.action == CleanupActionKind::EmptyRecycleBin {
+            format!("Lixeira esvaziada ({removed} item(ns) removido(s)).")
+        } else if skipped > 0 {
             format!("{removed} arquivo(s) limpo(s), {skipped} em uso/protegido(s) pulado(s).")
         } else {
             format!("{removed} arquivo(s) limpo(s) com sucesso.")
@@ -833,7 +953,7 @@ pub fn execute_validated_plan(
             &item.command_preview,
             item.risk,
             false,
-            true,
+            item_ok,
             &format!("Liberados {freed} bytes; {msg}"),
             item.reversible,
         );
@@ -841,7 +961,7 @@ pub fn execute_validated_plan(
         results.push(ExecutionItemResult {
             item_id: item.id,
             name: item.name,
-            success: true,
+            success: item_ok,
             freed_bytes: freed,
             removed_files: removed,
             skipped_locked: skipped,

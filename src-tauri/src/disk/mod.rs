@@ -413,24 +413,27 @@ fn scan_dir_parallel(dir: &Path, name: String, depth: usize, counters: &ScanCoun
         cat_bytes[sn.category as usize] = cat_bytes[sn.category as usize].saturating_add(sn.size_bytes);
     }
 
-    // Categorize direct files only if they meaningfully contribute to this folder
+    // Keep full subfolder structure up to depth 9 (so C:\Users\<user>\AppData\Local\...
+    // and Steam\steamapps\common\... are all deeply subdivided!) while pruning tiny leaves at deep levels.
     let mut kept_children: Vec<RawNode> = Vec::new();
-    const MAX_TREE_DEPTH: usize = 5;
+    const MAX_TREE_DEPTH: usize = 9;
 
     if depth < MAX_TREE_DEPTH {
+        let min_subdir_bytes = if depth >= 5 { 2 * 1024 * 1024 } else { 1 };
         for sn in sub_nodes {
-            if sn.size_bytes > 0 {
+            if sn.size_bytes >= min_subdir_bytes {
                 kept_children.push(sn);
             }
         }
 
-        // Keep the top direct files (e.g. >= 2 MB or top 20) so both folders and huge files show up
+        // Keep top direct files so both folders and huge files show up accurately
         let mut sorted_files = files;
         sorted_files.sort_unstable_by_key(|a| std::cmp::Reverse(a.2));
+        let min_file_bytes = if depth >= 5 { 5 * 1024 * 1024 } else { 1024 * 1024 };
         for (idx, (fname, fpath, fsize)) in sorted_files.into_iter().enumerate() {
             let cat = categorize_name(&dir_lower, &fname);
             cat_bytes[cat as usize] = cat_bytes[cat as usize].saturating_add(fsize);
-            if idx < 25 && fsize >= 1024 * 1024 {
+            if idx < 25 && fsize >= min_file_bytes {
                 kept_children.push(RawNode {
                     name: fname,
                     path: fpath,
@@ -444,7 +447,13 @@ fn scan_dir_parallel(dir: &Path, name: String, depth: usize, counters: &ScanCoun
         }
 
         kept_children.sort_unstable_by_key(|a| std::cmp::Reverse(a.size_bytes));
-        kept_children.truncate(if depth == 0 { 80 } else { 40 });
+        kept_children.truncate(if depth == 0 {
+            80
+        } else if depth <= 4 {
+            45
+        } else {
+            25
+        });
     } else if direct_bytes > 0 {
         for (fname, _, fsize) in files.iter().take(30) {
             let cat = categorize_name(&dir_lower, fname);

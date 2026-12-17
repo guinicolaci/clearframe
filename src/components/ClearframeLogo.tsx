@@ -3,6 +3,7 @@ interface ClearframeLogoProps {
   className?: string;
 }
 
+/** Minimalist white Origami crane — identical geometry to src-tauri/icons/icon.ico */
 export function ClearframeLogo({ size = 28, className = "" }: ClearframeLogoProps) {
   return (
     <svg
@@ -14,76 +15,17 @@ export function ClearframeLogo({ size = 28, className = "" }: ClearframeLogoProp
       className={className}
       aria-label="Clearframe"
     >
-      <defs>
-        <linearGradient id="cf-bg" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#161b26" />
-          <stop offset="100%" stopColor="#0b0d12" />
-        </linearGradient>
-        <linearGradient id="cf-glass" x1="10" y1="10" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.42" />
-          <stop offset="50%" stopColor="#34d399" stopOpacity="0.2" />
-          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.1" />
-        </linearGradient>
-      </defs>
-
-      {/* Obsidian squircle */}
-      <rect
-        x="1.5"
-        y="1.5"
-        width="29"
-        height="29"
-        rx="7.5"
-        fill="url(#cf-bg)"
-        stroke="rgba(255,255,255,0.14)"
-        strokeWidth="1"
-      />
-
-      {/* Centered "clear" crystalline glass pane */}
-      <rect
-        x="10.2"
-        y="10.2"
-        width="11.6"
-        height="11.6"
-        rx="2.4"
-        fill="url(#cf-glass)"
-        stroke="rgba(186,246,238,0.65)"
-        strokeWidth="0.9"
-      />
-      {/* Diagonal glass sheen */}
-      <path
-        d="M11.6 17.5L17.5 11.6"
-        stroke="rgba(255,255,255,0.5)"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-      />
-      {/* Precision inner highlight dot */}
-      <circle cx="19.3" cy="12.7" r="0.9" fill="#6ee7b7" />
-
-      {/* Four precision optical frame corner brackets */}
-      <path
-        d="M6.8 12.2V9.4C6.8 7.96 7.96 6.8 9.4 6.8H12.2"
-        stroke="#F4F4F5"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      <path
-        d="M19.8 6.8H22.6C24.04 6.8 25.2 7.96 25.2 9.4V12.2"
-        stroke="#F4F4F5"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      <path
-        d="M25.2 19.8V22.6C25.2 24.04 24.04 25.2 22.6 25.2H19.8"
-        stroke="#F4F4F5"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      <path
-        d="M12.2 25.2H9.4C7.96 25.2 6.8 24.04 6.8 22.6V19.8"
-        stroke="#F4F4F5"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
+      <polygon points="14.5,16.5 17.8,3.8 21.2,15.2" fill="#B8C0CC" />
+      <polygon points="3.2,11.8 14.5,16.5 10.6,20.6" fill="#C6CDD8" />
+      <polygon points="3.2,11.8 10.6,20.6 13.0,22.8" fill="#DCE2EA" />
+      <polygon points="10.6,20.6 14.5,16.5 22.2,18.8" fill="#D4DAE4" />
+      <polygon points="10.6,20.6 22.2,18.8 16.8,25.0" fill="#B0B8C4" />
+      <polygon points="19.5,15.6 22.2,18.8 25.6,9.2" fill="#EEF2F8" />
+      <polygon points="22.2,18.8 25.6,9.2 24.2,15.4" fill="#CCD3DE" />
+      <polygon points="25.6,9.2 29.6,12.2 24.5,12.6" fill="#FFFFFF" />
+      <polygon points="6.8,4.8 19.5,15.6 14.5,16.5" fill="#FFFFFF" />
+      <polygon points="6.8,4.8 14.5,16.5 10.8,16.4" fill="#F4F7FB" />
+      <polygon points="14.5,16.5 19.5,15.6 22.2,18.8" fill="#FCFDFF" />
     </svg>
   );
 }
