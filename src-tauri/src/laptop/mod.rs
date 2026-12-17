@@ -298,7 +298,7 @@ pub fn get_laptop_diagnostics() -> LaptopDiagnostics {
             severity: "high".into(),
             title: format!("Memória RAM limitada ({:.1} GB)", ram_total_gb),
             detail: "Com 8 GB ou menos, abas de navegador, launchers e apps em segundo plano saturam a RAM rapidamente.".into(),
-            honest_impact: "Use a tela 'Inicialização e Processos' (perfil Antes de Jogar) e mantenha o arquivo de paginação ativo.".into(),
+            honest_impact: "Use a opção 'Liberar RAM' no Dashboard ou revise a Inicialização, e mantenha o arquivo de paginação ativo.".into(),
             action_id: Some("go_startup".into()),
         });
     }
@@ -309,7 +309,7 @@ pub fn get_laptop_diagnostics() -> LaptopDiagnostics {
             severity: "high".into(),
             title: format!("Pouco espaço livre em C: ({:.1}%)", primary_free_pct),
             detail: "Discos (especialmente SSDs) com menos de 15% livres perdem desempenho de escrita e atrapalham o Windows Update e a memória virtual.".into(),
-            honest_impact: "Use a Limpeza Segura e o Analisador de Disco (estilo WinDirStat) para liberar espaço.".into(),
+            honest_impact: "Use a Limpeza e o Mapa de Disco para identificar e liberar espaço.".into(),
             action_id: Some("go_cleanup".into()),
         });
     }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Laptop,
+  Stethoscope,
   Thermometer,
   Battery,
   HardDrive,
@@ -70,8 +70,8 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
     setError(null);
     setRepairLines([
       kind === "sfc"
-        ? "> Executando: sfc /scannow (pode levar vários minutos)..."
-        : "> Executando: DISM /Online /Cleanup-Image /RestoreHealth (pode levar vários minutos)...",
+        ? "> Executando: sfc /scannow (pode levar alguns minutos)..."
+        : "> Executando: DISM /Online /Cleanup-Image /RestoreHealth (pode levar alguns minutos)...",
     ]);
     setRepairRunning(true);
     try {
@@ -84,120 +84,116 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.06] pb-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-zinc-100">
-            <Laptop className="h-6 w-6 text-amber-400" />
-            Módulo Notebook Antigo &amp; Diagnóstico de Gargalo
+          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-100">
+            <Stethoscope className="h-5 w-5 text-zinc-400" />
+            Saúde e Hardware
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Medimos o gargalo real do seu hardware antes de sugerir qualquer ajuste. Zero placebo:
-            sem limpador de registro, sem limpador de RAM e sem desativar o Windows Defender.
+          <p className="mt-1 text-xs text-zinc-400">
+            Diagnóstico de gargalos reais (armazenamento, RAM, temperatura, bateria e integridade do
+            sistema).
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => diagQ.refetch()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-200 hover:bg-zinc-800"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${diagQ.isFetching ? "animate-spin" : ""}`} />
-          Reanalisar hardware
+          Reanalisar
         </button>
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.07] p-3.5 text-xs text-emerald-200">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span className="whitespace-pre-wrap">{feedback}</span>
         </div>
       )}
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
           {error}
         </div>
       )}
 
-      {/* Telemetry Summary Strip */}
       {d && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-          <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4">
+          <div className="rounded-xl border border-white/[0.07] bg-[#111115] p-4">
             <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-              <HardDrive className="h-3.5 w-3.5 text-sky-400" />
+              <HardDrive className="h-3.5 w-3.5 text-zinc-400" />
               Disco principal (C:)
             </div>
             <div className="mt-1.5 text-sm font-semibold text-zinc-100">
               {d.primaryDiskIsSsd === true
-                ? "SSD (TRIM apenas)"
+                ? "SSD (TRIM)"
                 : d.primaryDiskIsSsd === false
                   ? "HDD Mecânico"
-                  : "Tipo não reportado"}
+                  : "Não reportado"}
             </div>
-            <div className="mt-1 text-[11px] text-zinc-400">
+            <div className="mt-1 text-[11px] text-zinc-500">
               {d.primaryDiskFreePercent.toFixed(1)}% livres
             </div>
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4">
+          <div className="rounded-xl border border-white/[0.07] bg-[#111115] p-4">
             <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-              <Thermometer className="h-3.5 w-3.5 text-amber-400" />
+              <Thermometer className="h-3.5 w-3.5 text-zinc-400" />
               Temperatura CPU
             </div>
             <div className="mt-1.5 font-mono text-sm font-semibold text-zinc-100">
-              {d.cpuTempCelsius !== null ? `${d.cpuTempCelsius.toFixed(1)} °C` : "Não exposto via ACPI"}
+              {d.cpuTempCelsius !== null ? `${d.cpuTempCelsius.toFixed(1)} °C` : "Indisponível"}
             </div>
-            <div className="mt-1 text-[11px] text-zinc-400">
-              Limite atual AC: {d.maxProcessorStateAc !== null ? `${d.maxProcessorStateAc}%` : "100%"}
+            <div className="mt-1 text-[11px] text-zinc-500">
+              Limite AC: {d.maxProcessorStateAc !== null ? `${d.maxProcessorStateAc}%` : "100%"}
             </div>
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4">
+          <div className="rounded-xl border border-white/[0.07] bg-[#111115] p-4">
             <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-              <Battery className="h-3.5 w-3.5 text-emerald-400" />
-              Saúde da bateria
+              <Battery className="h-3.5 w-3.5 text-zinc-400" />
+              Bateria
             </div>
             <div className="mt-1.5 font-mono text-sm font-semibold text-zinc-100">
               {!d.battery.present
-                ? "Desktop / Sem bateria"
+                ? "Sem bateria"
                 : d.battery.healthPercent !== null
                   ? `${d.battery.healthPercent.toFixed(0)}% saúde`
                   : `${d.battery.chargePercent ?? "—"}% carga`}
             </div>
-            <div className="mt-1 text-[11px] text-zinc-400">
-              {d.battery.cycleCount ? `${d.battery.cycleCount} ciclos` : "Gere batteryreport abaixo"}
+            <div className="mt-1 text-[11px] text-zinc-500">
+              {d.battery.cycleCount ? `${d.battery.cycleCount} ciclos` : "Relatório via powercfg"}
             </div>
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4">
+          <div className="rounded-xl border border-white/[0.07] bg-[#111115] p-4">
             <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-              <ShieldAlert className="h-3.5 w-3.5 text-violet-400" />
-              Antivírus detectados
+              <ShieldAlert className="h-3.5 w-3.5 text-zinc-400" />
+              Antivírus ativos
             </div>
             <div className="mt-1.5 truncate text-sm font-semibold text-zinc-100">
               {d.antivirusNames.length > 0 ? d.antivirusNames.join(", ") : "Windows Defender"}
             </div>
-            <div className="mt-1 text-[11px] text-zinc-400">
-              {d.duplicateAntivirusWarning
-                ? "Conflito: mais de 1 antivírus!"
-                : "Sem conflito de antivírus"}
+            <div className="mt-1 text-[11px] text-zinc-500">
+              {d.duplicateAntivirusWarning ? "Conflito: mais de 1 ativo" : "Sem conflito"}
             </div>
           </div>
         </div>
       )}
 
-      {/* Bottleneck Findings */}
       {d && d.findings.length > 0 && (
-        <section className="space-y-2.5">
-          <h2 className="text-sm font-semibold text-zinc-200">
-            Gargalos e recomendações honestas para esta máquina
+        <section className="space-y-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            Diagnóstico encontrado
           </h2>
           {d.findings.map((f) => (
             <div
               key={f.id}
               className={`rounded-xl border p-4 text-xs ${
                 f.severity === "high"
-                  ? "border-amber-500/35 bg-amber-500/[0.06]"
-                  : "border-zinc-800 bg-[#111114]"
+                  ? "border-amber-500/30 bg-amber-500/[0.05]"
+                  : "border-white/[0.07] bg-[#111115]"
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -206,14 +202,12 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
                     {f.severity === "high" ? (
                       <AlertTriangle className="h-4 w-4 text-amber-400" />
                     ) : (
-                      <Info className="h-4 w-4 text-sky-400" />
+                      <Info className="h-4 w-4 text-zinc-400" />
                     )}
                     {f.title}
                   </div>
                   <p className="text-zinc-300">{f.detail}</p>
-                  <p className="text-zinc-400">
-                    <strong className="text-zinc-200">Impacto honesto:</strong> {f.honestImpact}
-                  </p>
+                  <p className="text-zinc-400">{f.honestImpact}</p>
                 </div>
                 {f.actionId === "go_startup" && (
                   <button
@@ -221,7 +215,7 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
                     onClick={() => onNavigate("startup")}
                     className="shrink-0 rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
                   >
-                    Abrir Startup
+                    Abrir Inicialização
                   </button>
                 )}
                 {f.actionId === "go_cleanup" && (
@@ -239,19 +233,14 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
         </section>
       )}
 
-      {/* Action Cards Grid */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Disk SSD vs HDD card */}
-        <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#111114] p-5 text-xs">
-          <h3 className="text-sm font-semibold text-zinc-100">
-            Disco (HDD vs SSD) &amp; Serviços
-          </h3>
+        <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#111115] p-5 text-xs">
+          <h3 className="text-sm font-semibold text-zinc-100">Armazenamento (SSD / HDD)</h3>
           {d?.primaryDiskIsSsd === true ? (
             <div className="space-y-3">
               <p className="text-zinc-400">
-                SSD detectado em C:. A desfragmentação está{" "}
-                <strong className="text-rose-300">bloqueada por segurança</strong>. Você pode rodar
-                apenas o comando oficial TRIM (<span className="font-mono">defrag C: /L</span>).
+                SSD detectado em C:. A desfragmentação está bloqueada para preservar a vida útil da
+                unidade. Utilize apenas TRIM (<span className="font-mono">defrag C: /L</span>).
               </p>
               <button
                 type="button"
@@ -262,17 +251,16 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
                     return `${r.command}\n${r.output}`;
                   })
                 }
-                className="rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                className="rounded-lg bg-zinc-100 px-4 py-2 font-semibold text-zinc-950 hover:bg-white disabled:opacity-50"
               >
-                Executar TRIM no SSD (C:)
+                Executar TRIM em C:
               </button>
             </div>
           ) : (
             <div className="space-y-3">
               <p className="text-zinc-400">
-                Em HDDs, desligar <strong>Windows Search</strong> e <strong>SysMain</strong> ajuda a
-                evitar &ldquo;Disco em 100%&rdquo;. (Lembrete honesto: trocar o HDD por um SSD ainda
-                é o maior ganho de desempenho possível.)
+                Em HDDs, desativar <strong>Windows Search</strong> e <strong>SysMain</strong> reduz
+                picos de 100% de disco. Trocar o HDD por um SSD continua sendo o maior ganho real.
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -312,67 +300,51 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    runAction(async () => (await api.restoreLaptopServices()).output)
-                  }
+                  onClick={() => runAction(async () => (await api.restoreLaptopServices()).output)}
                   className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-300 hover:bg-emerald-500/20"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Restaurar serviços
+                  Restaurar padrão
                 </button>
               </div>
             </div>
           )}
 
           {d && (
-            <div className="border-t border-zinc-800 pt-3 text-[11px] text-zinc-400">
+            <div className="border-t border-white/[0.06] pt-3 text-[11px] text-zinc-400">
               <strong className="text-zinc-200">Memória virtual (Pagefile):</strong>{" "}
               {d.pagefileSummary}
             </div>
           )}
         </div>
 
-        {/* Old Laptop Profile & Battery Report */}
-        <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#111114] p-5 text-xs">
+        <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#111115] p-5 text-xs">
           <h3 className="text-sm font-semibold text-zinc-100">
-            Perfil &ldquo;Notebook Velho&rdquo; &amp; Bateria
+            Controle Térmico da CPU &amp; Bateria
           </h3>
           <p className="text-zinc-400">
-            Limitar o estado máximo da CPU para <strong>99%</strong> desativa o turbo boost
-            agressivo, reduzindo bastante o calor e o ruído da ventoinha. Se o notebook ainda
-            esquentar muito, uma <strong>limpeza física + troca de pasta térmica</strong> resolve
-            mais do que qualquer ajuste de software.
+            Limitar o estado máximo do processador em <strong>99%</strong> desativa o turbo boost
+            agressivo, reduzindo temperatura e ruído em máquinas que aquecem demais. Em casos de
+            superaquecimento constante, limpeza física da ventoinha e troca de pasta térmica trazem
+            maior resultado.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                runAction(async () => (await api.setMaxProcessorState(99)).message)
-              }
-              className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 font-medium text-amber-200 hover:bg-amber-500/25"
+              onClick={() => runAction(async () => (await api.setMaxProcessorState(99)).message)}
+              className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 font-medium text-amber-200 hover:bg-amber-500/20"
             >
-              Limitar CPU em 99% (menos calor)
+              Limitar CPU em 99%
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                runAction(async () => (await api.setMaxProcessorState(100)).message)
-              }
+              onClick={() => runAction(async () => (await api.setMaxProcessorState(100)).message)}
               className="rounded-lg border border-zinc-700 px-3.5 py-2 text-zinc-200 hover:bg-zinc-800"
             >
-              Restaurar CPU 100%
+              Restaurar 100%
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate("power")}
-              className="rounded-lg border border-zinc-700 px-3.5 py-2 text-zinc-200 hover:bg-zinc-800"
-            >
-              Efeitos visuais leves
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3">
             <button
               type="button"
               disabled={busy}
@@ -383,26 +355,25 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
                   return `Relatório gerado em: ${r.path}`;
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-2 text-zinc-200 hover:bg-zinc-800"
             >
-              <Battery className="h-3.5 w-3.5 text-emerald-400" />
-              Gerar batteryreport (powercfg)
+              <Battery className="h-3.5 w-3.5 text-zinc-400" />
+              Gerar batteryreport
             </button>
           </div>
         </div>
       </div>
 
-      {/* System Integrity (sfc & DISM live output) + Driver Vendor Links */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#111114] p-5 text-xs lg:col-span-8">
+        <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#111115] p-5 text-xs lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
-                <Wrench className="h-4 w-4 text-sky-400" />
-                Verificação oficial de integridade do Windows
+                <Wrench className="h-4 w-4 text-zinc-400" />
+                Integridade de arquivos do Windows
               </h3>
-              <p className="text-zinc-400">
-                Roda apenas ferramentas nativas da Microsoft com saída em tempo real (requer Admin).
+              <p className="text-zinc-500">
+                Ferramentas nativas da Microsoft com saída ao vivo (requer Administrador).
               </p>
             </div>
             <div className="flex gap-2">
@@ -425,11 +396,11 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
             </div>
           </div>
 
-          <div className="h-44 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
+          <div className="h-44 overflow-y-auto rounded-lg border border-white/[0.06] bg-[#0a0a0c] p-3 font-mono text-[11px] text-zinc-300">
             {repairLines.length === 0 ? (
               <div className="flex items-center gap-2 text-zinc-500">
                 <Terminal className="h-3.5 w-3.5" />
-                A saída em tempo real de sfc /scannow ou DISM aparecerá aqui.
+                A saída de sfc /scannow ou DISM aparecerá aqui.
               </div>
             ) : (
               repairLines.map((line, i) => <div key={i}>{line}</div>)
@@ -437,13 +408,10 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
           </div>
         </div>
 
-        <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#111114] p-5 text-xs lg:col-span-4">
-          <h3 className="text-sm font-semibold text-zinc-100">
-            Drivers oficiais (sem instalador automático)
-          </h3>
+        <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#111115] p-5 text-xs lg:col-span-4">
+          <h3 className="text-sm font-semibold text-zinc-100">Drivers oficiais</h3>
           <p className="text-zinc-400">
-            Nunca baixamos ou instalamos drivers automaticamente. Use apenas as páginas oficiais dos
-            fabricantes:
+            O Clearframe não instala drivers automaticamente. Baixe apenas direto do fabricante:
           </p>
           <div className="space-y-2">
             {(d?.driverVendorLinks ?? []).map((link) => (
@@ -451,10 +419,10 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
                 key={link.vendor}
                 type="button"
                 onClick={() => api.openAllowedUrl(link.url)}
-                className="flex w-full items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-left text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-900"
+                className="flex w-full items-center justify-between rounded-lg border border-white/[0.06] bg-[#0c0c0f] px-3 py-2 text-left text-zinc-200 transition hover:border-white/[0.14]"
               >
                 <span>{link.label}</span>
-                <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                <ExternalLink className="h-3.5 w-3.5 text-zinc-500" />
               </button>
             ))}
           </div>

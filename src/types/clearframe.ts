@@ -13,6 +13,12 @@ export type CleanupActionKind =
   | "empty_recycle_bin"
   | "blocked";
 
+export interface MatchedFile {
+  name: string;
+  path: string;
+  sizeBytes: number;
+}
+
 export interface CleanupTargetItem {
   id: string;
   name: string;
@@ -21,6 +27,7 @@ export interface CleanupTargetItem {
   explanation: string;
   consequence: string;
   paths: string[];
+  matchedFiles: MatchedFile[];
   sizeBytes: number;
   fileCount: number;
   risk: RiskLevel;
@@ -74,6 +81,14 @@ export interface DiskSummary {
   usedBytes: number;
   freePercent: number;
   isSsd: boolean | null;
+}
+
+export interface LiveMetrics {
+  cpuUsagePercent: number;
+  ramTotalBytes: number;
+  ramUsedBytes: number;
+  ramUsagePercent: number;
+  processCount: number;
 }
 
 export interface SystemOverview {

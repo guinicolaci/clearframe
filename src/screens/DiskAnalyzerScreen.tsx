@@ -30,14 +30,14 @@ import { RiskBadge } from "../components/RiskBadge";
 import { ExplainDialog } from "../components/ExplainDialog";
 
 const CATEGORY_COLORS: Record<FileCategory, { fill: string; label: string }> = {
-  video: { fill: "#ec4899", label: "Vídeos" },
+  video: { fill: "#db2777", label: "Vídeos" },
   games: { fill: "#10b981", label: "Jogos" },
-  archives: { fill: "#f59e0b", label: "Compactados / ISO" },
-  images: { fill: "#06b6d4", label: "Imagens" },
-  audio: { fill: "#a855f7", label: "Áudio" },
-  documents: { fill: "#3b82f6", label: "Documentos" },
-  code: { fill: "#22d3ee", label: "Código" },
-  executables: { fill: "#f97316", label: "Executáveis" },
+  archives: { fill: "#d97706", label: "Compactados" },
+  images: { fill: "#0891b2", label: "Imagens" },
+  audio: { fill: "#9333ea", label: "Áudio" },
+  documents: { fill: "#2563eb", label: "Documentos" },
+  code: { fill: "#06b6d4", label: "Código" },
+  executables: { fill: "#ea580c", label: "Executáveis" },
   system: { fill: "#64748b", label: "Sistema" },
   other: { fill: "#52525b", label: "Outros" },
 };
@@ -76,7 +76,6 @@ export function DiskAnalyzerScreen() {
   const [result, setResult] = useState<DiskScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Treemap zoom stack + synchronized selection/hover
   const [zoomStack, setZoomStack] = useState<DiskNode[]>([]);
   const [selectedNode, setSelectedNode] = useState<DiskNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<{
@@ -95,7 +94,6 @@ export function DiskAnalyzerScreen() {
   const [canvasSize, setCanvasSize] = useState({ width: 600, height: 420 });
   const listParentRef = useRef<HTMLDivElement | null>(null);
 
-  // Listen to Rust progress events
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     api.onDiskScanProgress((p) => {
@@ -108,7 +106,6 @@ export function DiskAnalyzerScreen() {
     };
   }, []);
 
-  // Track canvas container resize
   useEffect(() => {
     const el = canvasWrapRef.current;
     if (!el) return;
@@ -123,12 +120,20 @@ export function DiskAnalyzerScreen() {
     return () => obs.disconnect();
   }, [result]);
 
-  const currentZoomNode = zoomStack.length > 0 ? zoomStack[zoomStack.length - 1] : result?.root ?? null;
+  const currentZoomNode =
+    zoomStack.length > 0 ? zoomStack[zoomStack.length - 1] : result?.root ?? null;
 
-  // Compute squarified treemap rectangles
+  // Render immediate children of the current folder (folder-first treemap, fast and crisp!)
   const layoutLeaves = useMemo<HierarchyRectangularNode<DiskNode>[]>(() => {
     if (!currentZoomNode || currentZoomNode.sizeBytes === 0) return [];
-    const h = hierarchy<DiskNode>(currentZoomNode, (d) =>
+    const directChildren =
+      currentZoomNode.children.length > 0 ? currentZoomNode.children : [currentZoomNode];
+    const shallowRoot: DiskNode = {
+      ...currentZoomNode,
+      children: directChildren.map((c) => ({ ...c, children: [] })),
+    };
+
+    const h = hierarchy<DiskNode>(shallowRoot, (d) =>
       d.children && d.children.length > 0 ? d.children : null
     )
       .sum((d) => (d.children && d.children.length > 0 ? 0 : Math.max(1, d.sizeBytes)))
@@ -138,13 +143,12 @@ export function DiskAnalyzerScreen() {
       .tile(treemapSquarify)
       .size([canvasSize.width, canvasSize.height])
       .paddingOuter(2)
-      .paddingInner(1.5)
+      .paddingInner(2)
       .round(true);
 
     return tm(h).leaves();
   }, [currentZoomNode, canvasSize]);
 
-  // Paint squarified treemap on high-DPI canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -155,7 +159,7 @@ export function DiskAnalyzerScreen() {
     if (!ctx) return;
 
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = "#09090b";
+    ctx.fillStyle = "#0a0a0c";
     ctx.fillRect(0, 0, canvasSize.width, canvasSize.height);
 
     for (const leaf of layoutLeaves) {
@@ -164,18 +168,14 @@ export function DiskAnalyzerScreen() {
       if (w < 1 || h < 1) continue;
 
       const d = leaf.data;
-      const isSelected =
-        selectedNode &&
-        (selectedNode.id === d.id ||
-          (selectedNode.isDir && d.path.startsWith(selectedNode.path)));
+      const isSelected = selectedNode?.id === d.id;
       const isHovered = hoveredNode?.node.id === d.id;
 
       const color = CATEGORY_COLORS[d.category]?.fill ?? "#52525b";
       ctx.fillStyle = color;
-      ctx.globalAlpha = isSelected ? 1 : isHovered ? 0.92 : 0.72;
+      ctx.globalAlpha = isSelected ? 0.96 : isHovered ? 0.88 : 0.72;
       ctx.fillRect(leaf.x0, leaf.y0, w, h);
 
-      // Subtle cushion/border effect like WinDirStat
       ctx.globalAlpha = 1;
       if (isSelected) {
         ctx.strokeStyle = "#ffffff";
@@ -186,7 +186,7 @@ export function DiskAnalyzerScreen() {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(leaf.x0 + 0.5, leaf.y0 + 0.5, Math.max(0, w - 1), Math.max(0, h - 1));
       } else {
-        ctx.strokeStyle = "rgba(9,9,11,0.75)";
+        ctx.strokeStyle = "rgba(10,10,12,0.8)";
         ctx.lineWidth = 1;
         ctx.strokeRect(leaf.x0, leaf.y0, w, h);
       }
@@ -194,15 +194,15 @@ export function DiskAnalyzerScreen() {
       if (w > 64 && h > 22) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(leaf.x0 + 3, leaf.y0 + 2, w - 6, h - 4);
+        ctx.rect(leaf.x0 + 4, leaf.y0 + 3, w - 8, h - 6);
         ctx.clip();
         ctx.fillStyle = "#fafafa";
         ctx.font = "600 11px Inter, Segoe UI, sans-serif";
-        ctx.fillText(d.name, leaf.x0 + 5, leaf.y0 + 14);
+        ctx.fillText(d.name, leaf.x0 + 6, leaf.y0 + 15);
         if (h > 34) {
-          ctx.fillStyle = "rgba(250,250,250,0.8)";
+          ctx.fillStyle = "rgba(250,250,250,0.82)";
           ctx.font = "10px Consolas, monospace";
-          ctx.fillText(formatBytes(d.sizeBytes), leaf.x0 + 5, leaf.y0 + 28);
+          ctx.fillText(formatBytes(d.sizeBytes), leaf.x0 + 6, leaf.y0 + 29);
         }
         ctx.restore();
       }
@@ -224,7 +224,11 @@ export function DiskAnalyzerScreen() {
     return null;
   };
 
-  // Virtualized right-hand folder tree
+  const findRealChild = (id: string): DiskNode | null => {
+    if (!currentZoomNode) return null;
+    return currentZoomNode.children.find((c) => c.id === id) ?? null;
+  };
+
   const flatRows = useMemo(() => {
     if (!currentZoomNode) return [];
     return flattenTree(currentZoomNode, expandedIds);
@@ -233,7 +237,7 @@ export function DiskAnalyzerScreen() {
   const rowVirtualizer = useVirtualizer({
     count: flatRows.length,
     getScrollElement: () => listParentRef.current,
-    estimateSize: () => 36,
+    estimateSize: () => 34,
     overscan: 12,
   });
 
@@ -274,7 +278,7 @@ export function DiskAnalyzerScreen() {
   };
 
   const handleMoveToTrash = async (node: DiskNode) => {
-    if (!result || node.risk === "critical" || node.id.startsWith("agg_")) return;
+    if (!result || node.risk === "critical") return;
     const confirmed = window.confirm(
       `Enviar para a Lixeira do Windows?\n\n${node.path}\nTamanho: ${formatBytes(node.sizeBytes)}\n\nO item poderá ser restaurado na Lixeira.`
     );
@@ -311,15 +315,11 @@ export function DiskAnalyzerScreen() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
-            Analisador de Disco (estilo WinDirStat)
-          </h1>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">Mapa de Disco</h1>
           <p className="text-xs text-zinc-400">
-            Blocos proporcionais ao tamanho à esquerda e pastas mais pesadas à direita. Links
-            simbólicos são ignorados e itens 🔴 nunca podem ser apagados.
+            Tamanho por pasta em blocos proporcionais. Duplo clique em uma pasta para abrir.
           </p>
         </div>
 
@@ -332,8 +332,8 @@ export function DiskAnalyzerScreen() {
               disabled={scanning}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition ${
                 targetPath.toUpperCase() === d.mountPoint.toUpperCase()
-                  ? "border-sky-500/50 bg-sky-500/15 text-sky-200"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                  : "border-white/[0.08] bg-[#111115] text-zinc-300 hover:bg-zinc-800"
               }`}
             >
               <HardDrive className="h-3.5 w-3.5" />
@@ -344,14 +344,14 @@ export function DiskAnalyzerScreen() {
             type="text"
             value={targetPath}
             onChange={(e) => setTargetPath(e.target.value)}
-            placeholder="Ex.: C:\Users\... ou D:\"
-            className="w-56 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-emerald-500/50 focus:outline-none"
+            placeholder="C:\ ou pasta específica"
+            className="w-52 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
           />
           {!scanning ? (
             <button
               type="button"
               onClick={() => handleStartScan()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
             >
               <Search className="h-3.5 w-3.5" />
               Analisar
@@ -360,7 +360,7 @@ export function DiskAnalyzerScreen() {
             <button
               type="button"
               onClick={handleCancel}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 px-3.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/30"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
             >
               <Square className="h-3 w-3 fill-current" />
               Cancelar
@@ -369,27 +369,21 @@ export function DiskAnalyzerScreen() {
         </div>
       </div>
 
-      {/* Progress Bar */}
       {scanning && (
-        <div className="rounded-xl border border-sky-500/30 bg-sky-500/[0.06] p-3 text-xs">
-          <div className="flex items-center justify-between text-sky-200">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111115] p-3 text-xs">
+          <div className="flex items-center justify-between text-zinc-200">
             <span className="font-medium">
-              Varrendo em paralelo...{" "}
+              Calculando pastas...{" "}
               {progress
-                ? `${progress.scannedFiles.toLocaleString("pt-BR")} arquivos · ${formatBytes(
-                    progress.scannedBytes
-                  )}`
+                ? `${progress.scannedDirs.toLocaleString("pt-BR")} pastas · ${progress.scannedFiles.toLocaleString("pt-BR")} arquivos · ${formatBytes(progress.scannedBytes)}`
                 : "Iniciando..."}
             </span>
-            <span className="font-mono text-[11px] text-zinc-400">
-              {progress ? `${progress.scannedDirs.toLocaleString("pt-BR")} pastas` : ""}
-            </span>
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-sky-400" />
+          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-emerald-400" />
           </div>
           {progress?.currentPath && (
-            <div className="mt-1.5 truncate font-mono text-[11px] text-zinc-400">
+            <div className="mt-1.5 truncate font-mono text-[11px] text-zinc-500">
               {progress.currentPath}
             </div>
           )}
@@ -397,22 +391,20 @@ export function DiskAnalyzerScreen() {
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
           {error}
         </div>
       )}
 
       {actionMsg && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
           {actionMsg}
         </div>
       )}
 
-      {/* Main Split View: Treemap Left + Tree Right */}
       {result && currentZoomNode ? (
         <>
-          {/* Zoom Breadcrumb & Legend */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-[#111114] px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#111115] px-3 py-2 text-xs">
             <div className="flex flex-wrap items-center gap-1">
               {zoomStack.length > 1 && (
                 <button
@@ -436,8 +428,7 @@ export function DiskAnalyzerScreen() {
                 </button>
               ))}
               <span className="ml-2 font-mono text-[11px] text-zinc-500">
-                ({formatBytes(currentZoomNode.sizeBytes)} ·{" "}
-                {result.elapsedMs}ms · {result.skippedReparsePoints} links ignorados)
+                {formatBytes(currentZoomNode.sizeBytes)} · {(result.elapsedMs / 1000).toFixed(2)}s
               </span>
             </div>
 
@@ -447,7 +438,7 @@ export function DiskAnalyzerScreen() {
                 .map(([key, cfg]) => (
                   <span key={key} className="inline-flex items-center gap-1">
                     <span
-                      className="inline-block h-2.5 w-2.5 rounded-sm"
+                      className="inline-block h-2 w-2 rounded-xs"
                       style={{ backgroundColor: cfg.fill }}
                     />
                     {cfg.label}
@@ -457,10 +448,10 @@ export function DiskAnalyzerScreen() {
           </div>
 
           <div className="grid min-h-[420px] flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* LEFT: Squarified Treemap Canvas */}
+            {/* LEFT: Squarified Folder Treemap */}
             <div
               ref={canvasWrapRef}
-              className="relative min-h-[360px] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 lg:col-span-7"
+              className="relative min-h-[360px] overflow-hidden rounded-xl border border-white/[0.07] bg-[#0a0a0c] lg:col-span-7"
             >
               <canvas
                 ref={canvasRef}
@@ -477,19 +468,18 @@ export function DiskAnalyzerScreen() {
                 onMouseLeave={() => setHoveredNode(null)}
                 onClick={(e) => {
                   const hit = hitTestLeaf(e.clientX, e.clientY);
-                  if (hit) setSelectedNode(hit.leaf.data);
+                  if (hit) {
+                    setSelectedNode(findRealChild(hit.leaf.data.id) ?? hit.leaf.data);
+                  }
                 }}
                 onDoubleClick={(e) => {
                   const hit = hitTestLeaf(e.clientX, e.clientY);
                   if (!hit) return;
-                  // Zoom into parent folder if leaf is a file, or node itself if folder
-                  const target = hit.leaf.data.isDir
-                    ? hit.leaf.data
-                    : hit.leaf.parent?.data;
-                  if (target && target.id !== currentZoomNode.id && target.children.length > 0) {
-                    setZoomStack((prev) => [...prev, target]);
-                    setExpandedIds((prev) => new Set(prev).add(target.id));
-                    setSelectedNode(target);
+                  const real = findRealChild(hit.leaf.data.id);
+                  if (real && real.isDir && real.children.length > 0) {
+                    setZoomStack((prev) => [...prev, real]);
+                    setExpandedIds((prev) => new Set(prev).add(real.id));
+                    setSelectedNode(real);
                   }
                 }}
               />
@@ -510,20 +500,18 @@ export function DiskAnalyzerScreen() {
                   </div>
                   <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-emerald-300">
                     <span>{formatBytes(hoveredNode.node.sizeBytes)}</span>
-                    <span>
-                      {((hoveredNode.node.sizeBytes / baseSize) * 100).toFixed(1)}%
-                    </span>
+                    <span>{((hoveredNode.node.sizeBytes / baseSize) * 100).toFixed(1)}%</span>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* RIGHT: Virtualized Heaviest Folders Tree */}
-            <div className="flex min-h-[360px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-[#111114] lg:col-span-5">
-              <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5 text-xs font-medium text-zinc-300">
-                <span>Pastas e arquivos mais pesados</span>
+            {/* RIGHT: Virtualized Folder Tree */}
+            <div className="flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#111115] lg:col-span-5">
+              <div className="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2.5 text-xs font-medium text-zinc-300">
+                <span>Pastas por tamanho</span>
                 <span className="font-mono text-[11px] text-zinc-500">
-                  {flatRows.length} visíveis
+                  {flatRows.length} itens
                 </span>
               </div>
               <div ref={listParentRef} className="flex-1 overflow-y-auto">
@@ -559,8 +547,8 @@ export function DiskAnalyzerScreen() {
                             setExpandedIds((prev) => new Set(prev).add(n.id));
                           }
                         }}
-                        className={`flex cursor-pointer items-center gap-1.5 border-b border-zinc-900/80 px-2.5 text-xs transition ${
-                          isSelected ? "bg-zinc-800/90" : "hover:bg-zinc-900/70"
+                        className={`flex cursor-pointer items-center gap-1.5 border-b border-white/[0.03] px-2.5 text-xs transition ${
+                          isSelected ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
                         }`}
                       >
                         <div
@@ -613,20 +601,17 @@ export function DiskAnalyzerScreen() {
             </div>
           </div>
 
-          {/* Selected Item Action Bar */}
           {selectedNode && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#111114] px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#111115] px-4 py-3 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="truncate font-semibold text-zinc-100">
-                    {selectedNode.name}
-                  </span>
+                  <span className="truncate font-semibold text-zinc-100">{selectedNode.name}</span>
                   <RiskBadge risk={selectedNode.risk} compact />
                   <span className="font-mono text-zinc-300 tabular-nums">
                     {formatBytes(selectedNode.sizeBytes)}
                   </span>
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-400">
+                <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
                   {selectedNode.path}
                 </div>
               </div>
@@ -655,16 +640,16 @@ export function DiskAnalyzerScreen() {
                 <button
                   type="button"
                   onClick={() => handleExplain(selectedNode)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 font-medium text-sky-200 hover:bg-sky-500/20"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 font-medium text-zinc-100 hover:bg-white/[0.1]"
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
                   Posso apagar isso?
                 </button>
-                {selectedNode.risk !== "critical" && !selectedNode.id.startsWith("agg_") && (
+                {selectedNode.risk !== "critical" && (
                   <button
                     type="button"
                     onClick={() => handleMoveToTrash(selectedNode)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/25"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/20"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Enviar para Lixeira
@@ -676,14 +661,13 @@ export function DiskAnalyzerScreen() {
         </>
       ) : (
         !scanning && (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-[#111114]/60 px-6 py-16 text-center">
-            <HardDrive className="h-10 w-10 text-sky-400/80" />
-            <h3 className="mt-3 text-base font-semibold text-zinc-100">
+          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.1] bg-[#111115]/50 px-6 py-16 text-center">
+            <HardDrive className="h-8 w-8 text-zinc-500" />
+            <h3 className="mt-3 text-sm font-semibold text-zinc-200">
               Escolha um disco ou pasta para mapear
             </h3>
-            <p className="mt-1.5 max-w-md text-xs text-zinc-400">
-              Selecione C:\, D:\ ou digite qualquer pasta (ex.: pasta de Jogos) para visualizar o
-              mapa de blocos estilo WinDirStat e descobrir o que está ocupando espaço.
+            <p className="mt-1 max-w-md text-xs text-zinc-500">
+              Calcula o tamanho de todas as pastas em paralelo usando a API nativa do Windows.
             </p>
           </div>
         )

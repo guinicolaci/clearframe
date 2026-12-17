@@ -32,14 +32,14 @@ export function HistoryScreen() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.06] pb-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-zinc-100">
-            <ScrollText className="h-6 w-6 text-emerald-400" />
-            Histórico, Auditoria e Restauração
+          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-100">
+            <ScrollText className="h-5 w-5 text-zinc-400" />
+            Histórico e Logs
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Toda simulação Dry-Run, limpeza ou ajuste fica registrado localmente em JSON Lines.
+          <p className="mt-1 text-xs text-zinc-400">
+            Todas as simulações, limpezas e alterações ficam registradas localmente em JSON Lines.
           </p>
         </div>
 

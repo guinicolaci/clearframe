@@ -27,6 +27,14 @@ pub enum CleanupActionKind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MatchedFile {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CleanupTargetItem {
     pub id: String,
     pub name: string_type::Str,
@@ -35,6 +43,7 @@ pub struct CleanupTargetItem {
     pub explanation: String,
     pub consequence: String,
     pub paths: Vec<String>,
+    pub matched_files: Vec<MatchedFile>,
     pub size_bytes: u64,
     pub file_count: u64,
     pub risk: RiskLevel,
@@ -204,6 +213,7 @@ mod tests {
                     explanation: "".into(),
                     consequence: "".into(),
                     paths: vec![],
+                    matched_files: vec![],
                     size_bytes: 500,
                     file_count: 5,
                     risk: RiskLevel::Safe,
@@ -222,6 +232,7 @@ mod tests {
                     explanation: "".into(),
                     consequence: "".into(),
                     paths: vec![],
+                    matched_files: vec![],
                     size_bytes: 500,
                     file_count: 1,
                     risk: RiskLevel::Critical,

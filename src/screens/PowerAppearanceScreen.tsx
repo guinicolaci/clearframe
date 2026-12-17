@@ -181,12 +181,13 @@ export function PowerAppearanceScreen() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
-          Energia, Recursos Gamer e Aparência do Windows
+      <div className="border-b border-white/[0.06] pb-4">
+        <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
+          Energia e Aparência do Windows
         </h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Ajustes reais com explicações honestas, backup automático e restauração em 1 clique.
+        <p className="mt-1 text-xs text-zinc-400">
+          Planos de energia, Modo de Jogo / HAGS e efeitos visuais com backup automático e
+          restauração.
         </p>
       </div>
 

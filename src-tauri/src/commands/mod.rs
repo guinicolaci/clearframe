@@ -13,7 +13,7 @@ use crate::safety::plan::{CleanupCategory, CleanupPlan, PlanStore};
 use crate::safety::risk::{explain_path_ptbr, CanIDeleteAnswer, RiskLevel};
 use crate::startup::{self, BeforeGamePlan, InstalledProgram, ProcessItem, StartupItem};
 use crate::system::elevation::{hidden_command, relaunch_as_admin as do_relaunch_admin};
-use crate::system::hardware::{self, SystemOverview};
+use crate::system::hardware::{self, LiveMetrics, LiveMetricsState, SystemOverview};
 use crate::system::power::{self, PowerAndGamingState};
 use crate::system::visuals::{self, VisualEffectsInput, VisualEffectsState};
 
@@ -93,6 +93,11 @@ pub async fn get_system_overview() -> Result<SystemOverview, String> {
     tauri::async_runtime::spawn_blocking(hardware::get_system_overview)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_live_metrics(state: State<'_, LiveMetricsState>) -> LiveMetrics {
+    state.sample()
 }
 
 #[tauri::command]
@@ -180,7 +185,7 @@ pub async fn start_disk_scan(
     plan_store: State<'_, PlanStore>,
     root_path: String,
 ) -> Result<DiskScanResult, String> {
-    disk::scan_disk(&app, &controller, &plan_store, &root_path)
+    tokio::task::block_in_place(|| disk::scan_disk(&app, &controller, &plan_store, &root_path))
 }
 
 #[tauri::command]
@@ -283,10 +288,13 @@ pub fn check_onedrive_status() -> OneDriveStatus {
 pub async fn remove_native_app(
     app_id: String,
     create_restore_point: bool,
+    force: bool,
 ) -> Result<DebloatActionResult, String> {
-    tauri::async_runtime::spawn_blocking(move || apps::remove_native_app(&app_id, create_restore_point))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        apps::remove_native_app(&app_id, create_restore_point, force)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -15,6 +15,7 @@ import type {
   DiskScanResult,
   InstalledProgram,
   LaptopDiagnostics,
+  LiveMetrics,
   OneDriveStatus,
   PowerAndGamingState,
   ProcessItem,
@@ -28,6 +29,7 @@ import type {
 export const api = {
   // Overview
   getSystemOverview: () => invoke<SystemOverview>("get_system_overview"),
+  getLiveMetrics: () => invoke<LiveMetrics>("get_live_metrics"),
   relaunchAsAdmin: (reason: string) => invoke<void>("relaunch_as_admin", { reason }),
   openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
   openAllowedUrl: (url: string) => invoke<void>("open_allowed_url", { url }),
@@ -73,8 +75,8 @@ export const api = {
   // Phase 4: Native Apps Debloat & Reinstall
   listRemovableApps: () => invoke<RemovableApp[]>("list_removable_apps"),
   checkOneDriveStatus: () => invoke<OneDriveStatus>("check_onedrive_status"),
-  removeNativeApp: (appId: string, createRestorePoint: boolean) =>
-    invoke<DebloatActionResult>("remove_native_app", { appId, createRestorePoint }),
+  removeNativeApp: (appId: string, createRestorePoint: boolean, force = false) =>
+    invoke<DebloatActionResult>("remove_native_app", { appId, createRestorePoint, force }),
   listRemovedAppsHistory: () => invoke<RemovedAppRecord[]>("list_removed_apps_history"),
   reinstallRemovedApp: (recordId: string) =>
     invoke<DebloatActionResult>("reinstall_removed_app", { recordId }),

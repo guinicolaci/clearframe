@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import {
-  Sparkles,
+  Eraser,
   Gamepad2,
   Code2,
   Monitor,
@@ -8,8 +8,8 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
-  ShieldCheck,
   Loader2,
+  FolderOpen,
 } from "lucide-react";
 import { api } from "../lib/tauri";
 import { formatBytes } from "../lib/format";
@@ -107,7 +107,6 @@ export function CleanupScreen() {
       );
       setReport(res);
       setDryRunOpen(false);
-      // Invalidate spent plan so user must re-scan before next run
       setPlan(null);
       setSelectedIds(new Set());
     } catch (e) {
@@ -119,42 +118,38 @@ export function CleanupScreen() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.06] pb-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
-            Limpeza Segura
-          </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Caches temporários, shaders de GPU, sobras de launchers e crash dumps — sempre com
-            Dry-Run antes de apagar.
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">Limpeza</h1>
+          <p className="mt-1 text-xs text-zinc-400">
+            Temporários do sistema, caches de shaders, logs de launchers e instaladores antigos.
+            Nada é apagado antes da revisão.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleScan(includeDev)}
-            disabled={scanning}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
-          >
-            {scanning ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-            {scanning ? "Escaneando..." : "Escanear (Dry-Run)"}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => handleScan(includeDev)}
+          disabled={scanning}
+          className="inline-flex items-center gap-2 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50"
+        >
+          {scanning ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Eraser className="h-3.5 w-3.5" />
+          )}
+          {scanning ? "Analisando..." : "Analisar arquivos"}
+        </button>
       </div>
 
       {/* Category Tabs + Dev Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1 rounded-lg border border-white/[0.06] bg-[#111115] p-1">
           {[
             { id: "system" as const, label: "Sistema", Icon: Monitor },
             { id: "gaming" as const, label: "Jogos e GPU", Icon: Gamepad2 },
-            { id: "dev" as const, label: "Dev (opcional)", Icon: Code2 },
+            { id: "dev" as const, label: "Desenvolvimento", Icon: Code2 },
           ].map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -166,10 +161,10 @@ export function CleanupScreen() {
                   handleScan(true);
                 }
               }}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 activeTab === id
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                  ? "bg-white/[0.1] text-zinc-100"
+                  : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -187,38 +182,36 @@ export function CleanupScreen() {
               setIncludeDev(checked);
               if (plan) handleScan(checked);
             }}
-            className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-500"
+            className="h-3.5 w-3.5 accent-emerald-500"
           />
-          Incluir caches de Dev (npm, pip, VS Code)
+          Incluir caches de desenvolvimento (npm, pip, VS Code)
         </label>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
           {error}
         </div>
       )}
 
-      {/* Execution Report */}
       {report && (
-        <div className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-5">
+        <div className="space-y-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-emerald-300">
-              <CheckCircle2 className="h-5 w-5" />
+              <CheckCircle2 className="h-4 w-4" />
               <h3 className="text-sm font-semibold">
-                Limpeza concluída: {formatBytes(report.totalFreedBytes)} liberados
+                Concluído: {formatBytes(report.totalFreedBytes)} liberados
               </h3>
             </div>
-            <span className="font-mono text-xs text-zinc-300">
-              {report.totalRemovedFiles} arquivo(s) limpo(s) · {report.totalSkippedLocked} em uso
-              pulado(s)
+            <span className="font-mono text-xs text-zinc-400">
+              {report.totalRemovedFiles} limpo(s) · {report.totalSkippedLocked} em uso pulado(s)
             </span>
           </div>
-          <div className="space-y-1.5 text-xs text-zinc-300">
+          <div className="space-y-1 text-xs text-zinc-300">
             {report.results.map((r) => (
               <div
                 key={r.itemId}
-                className="flex items-center justify-between rounded-lg bg-zinc-950/60 px-3 py-2"
+                className="flex items-center justify-between rounded bg-zinc-950/60 px-3 py-1.5"
               >
                 <span>
                   <strong className="text-zinc-100">{r.name}</strong> — {r.message}
@@ -232,68 +225,58 @@ export function CleanupScreen() {
         </div>
       )}
 
-      {/* Empty state before scan */}
       {!plan && !scanning && (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-[#111114]/60 px-6 py-14 text-center">
-          <ShieldCheck className="h-10 w-10 text-emerald-400/80" />
-          <h3 className="mt-3 text-base font-semibold text-zinc-100">
-            Pronto para simular uma limpeza segura
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.1] bg-[#111115]/50 px-6 py-14 text-center">
+          <Eraser className="h-8 w-8 text-zinc-500" />
+          <h3 className="mt-3 text-sm font-semibold text-zinc-200">
+            Clique em Analisar arquivos para calcular o espaço recuperável
           </h3>
-          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-            O escaneamento apenas mede o espaço recuperável e classifica cada item por risco
-            (🟢 Seguro, 🟡 Atenção, 🔴 Crítico). Nenhum arquivo é tocado até você revisar e
-            confirmar.
+          <p className="mt-1 max-w-md text-xs text-zinc-500">
+            Cada item é classificado por nível de risco (Seguro, Atenção ou Protegido) e você pode
+            inspecionar a lista exata de arquivos antes de confirmar.
           </p>
-          <button
-            type="button"
-            onClick={() => handleScan(includeDev)}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
-          >
-            <Sparkles className="h-4 w-4" />
-            Iniciar Scan Dry-Run
-          </button>
         </div>
       )}
 
-      {/* Scan Plan Results */}
       {plan && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-[#111114] p-4">
-            <div className="flex flex-wrap items-center gap-5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#111115] px-4 py-3">
+            <div className="flex items-center gap-6 text-xs">
               <div>
-                <div className="text-zinc-400">Total encontrado</div>
-                <div className="font-mono text-base font-semibold text-zinc-100 tabular-nums">
+                <div className="text-zinc-500">Total encontrado</div>
+                <div className="font-mono text-sm font-semibold text-zinc-100 tabular-nums">
                   {formatBytes(plan.totalBytes)}
                 </div>
               </div>
               <div>
-                <div className="text-zinc-400">Selecionado</div>
-                <div className="font-mono text-base font-semibold text-emerald-400 tabular-nums">
+                <div className="text-zinc-500">Selecionado</div>
+                <div className="font-mono text-sm font-semibold text-emerald-400 tabular-nums">
                   {formatBytes(selectedBytes)} ({selectedItems.length} itens)
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={selectSafeOnly}
-                className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.08]"
               >
-                Perfil &ldquo;Limpeza Segura&rdquo; (só 🟢)
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Selecionar apenas seguros
               </button>
               <button
                 type="button"
                 onClick={() => setDryRunOpen(true)}
                 disabled={selectedItems.length === 0}
-                className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-40"
+                className="rounded-lg bg-zinc-100 px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-40"
               >
-                Revisar Dry-Run ({formatBytes(selectedBytes)})
+                Revisar e limpar ({formatBytes(selectedBytes)})
               </button>
             </div>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {visibleItems.map((item) => {
               const blocked = item.risk === "critical" || item.action === "blocked";
               const checked = selectedIds.has(item.id) && !blocked;
@@ -304,8 +287,8 @@ export function CleanupScreen() {
                   key={item.id}
                   className={`rounded-xl border transition ${
                     checked
-                      ? "border-emerald-500/35 bg-emerald-500/[0.03]"
-                      : "border-zinc-800/80 bg-[#111114]"
+                      ? "border-emerald-500/30 bg-emerald-500/[0.03]"
+                      : "border-white/[0.07] bg-[#111115]"
                   }`}
                 >
                   <div className="flex items-start gap-3 p-4">
@@ -323,12 +306,12 @@ export function CleanupScreen() {
                           <RiskBadge risk={item.risk} compact />
                           {item.requiresAdmin && (
                             <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                              Requer Admin
+                              Admin
                             </span>
                           )}
                           {item.action === "move_to_trash" && (
                             <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
-                              Vai para Lixeira
+                              Lixeira
                             </span>
                           )}
                         </div>
@@ -342,34 +325,87 @@ export function CleanupScreen() {
                           <button
                             type="button"
                             onClick={() => setExpandedId(expanded ? null : item.id)}
-                            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                            className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
                           >
+                            {item.matchedFiles.length > 0 && !expanded
+                              ? `Ver arquivos (${item.matchedFiles.length})`
+                              : expanded
+                                ? "Ocultar"
+                                : "Detalhes"}
                             {expanded ? (
-                              <ChevronUp className="h-4 w-4" />
+                              <ChevronUp className="h-3.5 w-3.5" />
                             ) : (
-                              <ChevronDown className="h-4 w-4" />
+                              <ChevronDown className="h-3.5 w-3.5" />
                             )}
                           </button>
                         </div>
                       </div>
                       <p className="mt-1 text-xs text-zinc-400">{item.description}</p>
                       {item.warning && (
-                        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-300">
+                        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-300/90">
                           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                           {item.warning}
                         </p>
                       )}
 
                       {expanded && (
-                        <div className="mt-3 space-y-2.5 border-t border-zinc-800/80 pt-3 text-xs">
-                          <div>
-                            <span className="font-semibold text-zinc-300">O que é: </span>
-                            <span className="text-zinc-400">{item.explanation}</span>
+                        <div className="mt-3 space-y-3 border-t border-white/[0.06] pt-3 text-xs">
+                          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                            <div>
+                              <span className="font-medium text-zinc-300">O que é: </span>
+                              <span className="text-zinc-400">{item.explanation}</span>
+                            </div>
+                            <div>
+                              <span className="font-medium text-zinc-300">O que acontece: </span>
+                              <span className="text-zinc-400">{item.consequence}</span>
+                            </div>
                           </div>
-                          <div>
-                            <span className="font-semibold text-zinc-300">O que acontece: </span>
-                            <span className="text-zinc-400">{item.consequence}</span>
-                          </div>
+
+                          {item.matchedFiles.length > 0 && (
+                            <div className="rounded-lg border border-white/[0.06] bg-[#0c0c0f] p-3">
+                              <div className="mb-2 flex items-center justify-between text-[11px] text-zinc-400">
+                                <span className="font-medium">
+                                  Arquivos encontrados ({item.matchedFiles.length}
+                                  {item.fileCount > item.matchedFiles.length
+                                    ? ` maiores de ${item.fileCount.toLocaleString("pt-BR")}`
+                                    : ""}
+                                  )
+                                </span>
+                                <span>Tamanho</span>
+                              </div>
+                              <div className="max-h-48 space-y-1 overflow-y-auto">
+                                {item.matchedFiles.map((f) => (
+                                  <div
+                                    key={f.path}
+                                    className="flex items-center justify-between gap-2 rounded px-2 py-1 hover:bg-white/[0.04]"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate font-mono text-[11px] text-zinc-200">
+                                        {f.name}
+                                      </div>
+                                      <div className="truncate font-mono text-[10px] text-zinc-500">
+                                        {f.path}
+                                      </div>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-2.5">
+                                      <span className="font-mono text-[11px] text-zinc-300 tabular-nums">
+                                        {formatBytes(f.sizeBytes)}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => api.openInExplorer(f.path)}
+                                        title="Mostrar no Explorer"
+                                        className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                                      >
+                                        <FolderOpen className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
                           <CommandPreview command={item.commandPreview} />
                         </div>
                       )}

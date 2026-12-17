@@ -10,6 +10,7 @@ pub mod system;
 
 use disk::DiskScanController;
 use safety::plan::PlanStore;
+use system::hardware::LiveMetricsState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -17,8 +18,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(PlanStore::default())
         .manage(DiskScanController::default())
+        .manage(LiveMetricsState::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_overview,
+            commands::get_live_metrics,
             commands::relaunch_as_admin,
             commands::open_in_explorer,
             commands::open_allowed_url,

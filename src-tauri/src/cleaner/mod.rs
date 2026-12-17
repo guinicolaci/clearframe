@@ -11,7 +11,7 @@ use crate::audit::record_audit;
 use crate::safety::denylist;
 use crate::safety::paths::{is_file_locked, is_symlink_or_reparse, validate_safe_child};
 use crate::safety::plan::{
-    CleanupActionKind, CleanupCategory, CleanupPlan, CleanupTargetItem, PlanStore,
+    CleanupActionKind, CleanupCategory, CleanupPlan, CleanupTargetItem, MatchedFile, PlanStore,
 };
 use crate::safety::risk::RiskLevel;
 
@@ -67,17 +67,29 @@ fn measure_directory(
     prefix: Option<&str>,
     min_age_days: Option<u64>,
     exts: Option<&[&str]>,
-) -> (u64, u64) {
+) -> (u64, u64, Vec<MatchedFile>) {
     if !root.exists() || is_symlink_or_reparse(root) {
-        return (0, 0);
+        return (0, 0, Vec::new());
     }
 
     if root.is_file() {
         if denylist::is_protected_path(root).is_some() {
-            return (0, 0);
+            return (0, 0, Vec::new());
         }
         let size = fs::symlink_metadata(root).map(|m| m.len()).unwrap_or(0);
-        return (size, 1);
+        let name = root
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        return (
+            size,
+            1,
+            vec![MatchedFile {
+                name,
+                path: root.to_string_lossy().to_string(),
+                size_bytes: size,
+            }],
+        );
     }
 
     let cutoff = min_age_days.map(|days| {
@@ -88,6 +100,7 @@ fn measure_directory(
 
     let mut total_bytes = 0u64;
     let mut file_count = 0u64;
+    let mut matched: Vec<MatchedFile> = Vec::new();
 
     for entry in WalkDir::new(root).follow_links(false).into_iter().flatten() {
         let p = entry.path();
@@ -126,12 +139,26 @@ fn measure_directory(
             {
                 continue;
             }
-            total_bytes = total_bytes.saturating_add(meta.len());
+            let sz = meta.len();
+            total_bytes = total_bytes.saturating_add(sz);
             file_count = file_count.saturating_add(1);
+            if matched.len() < 200 {
+                let name = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                matched.push(MatchedFile {
+                    name,
+                    path: p.to_string_lossy().to_string(),
+                    size_bytes: sz,
+                });
+            }
         }
     }
 
-    (total_bytes, file_count)
+    matched.sort_unstable_by_key(|a| std::cmp::Reverse(a.size_bytes));
+    matched.truncate(50);
+    (total_bytes, file_count, matched)
 }
 
 fn build_catalog() -> Vec<TargetSpec> {
@@ -270,7 +297,7 @@ fn build_catalog() -> Vec<TargetSpec> {
             default_selected: true,
             requires_admin: false,
             reversible: false,
-            warning: Some("Aviso gamer: o primeiro carregamento dos jogos após limpar shaders pode ficar mais lento até recompilar."),
+            warning: Some("Aviso para quem joga: o primeiro carregamento dos jogos após limpar shaders pode ficar mais lento até recompilar."),
         },
         TargetSpec {
             id: "gpu_nvidia_cache",
@@ -292,7 +319,7 @@ fn build_catalog() -> Vec<TargetSpec> {
             default_selected: true,
             requires_admin: false,
             reversible: false,
-            warning: Some("Aviso gamer: os jogos vão recompilar shaders na primeira execução após a limpeza."),
+            warning: Some("Aviso para quem joga: os jogos vão recompilar shaders na primeira execução após a limpeza."),
         },
         TargetSpec {
             id: "gpu_amd_cache",
@@ -313,7 +340,7 @@ fn build_catalog() -> Vec<TargetSpec> {
             default_selected: true,
             requires_admin: false,
             reversible: false,
-            warning: Some("Aviso gamer: os jogos vão recompilar shaders na primeira execução após a limpeza."),
+            warning: Some("Aviso para quem joga: os jogos vão recompilar shaders na primeira execução após a limpeza."),
         },
 
         // --- LAUNCHERS ---
@@ -551,10 +578,11 @@ pub fn create_cleanup_plan(
         let mut item_bytes = 0u64;
         let mut item_files = 0u64;
         let mut existing_paths = Vec::new();
+        let mut matched_files = Vec::new();
 
         for p in &spec.paths {
             if p.exists() {
-                let (b, c) = measure_directory(
+                let (b, c, mf) = measure_directory(
                     p,
                     spec.file_prefix_filter,
                     spec.min_age_days,
@@ -563,8 +591,11 @@ pub fn create_cleanup_plan(
                 item_bytes = item_bytes.saturating_add(b);
                 item_files = item_files.saturating_add(c);
                 existing_paths.push(p.to_string_lossy().to_string());
+                matched_files.extend(mf);
             }
         }
+        matched_files.sort_unstable_by_key(|a| std::cmp::Reverse(a.size_bytes));
+        matched_files.truncate(50);
 
         let cmd_preview = if existing_paths.is_empty() {
             "Nenhum diretório encontrado nesta máquina.".to_string()
@@ -593,6 +624,7 @@ pub fn create_cleanup_plan(
             explanation: spec.explanation.to_string(),
             consequence: spec.consequence.to_string(),
             paths: existing_paths,
+            matched_files,
             size_bytes: item_bytes,
             file_count: item_files,
             risk: spec.risk,

@@ -26,22 +26,22 @@ O Clearframe nasce com uma regra simples: **nada de placebo, nada de botões fal
   - 🟡 **Atenção:** requer revisão manual e vai para a **Lixeira do Windows** (recuperável).
   - 🔴 **Crítico / Protegido:** bloqueado pela denylist inviolável (nunca entra em exclusão em massa).
 
-### 2. Analisador de Disco estilo WinDirStat
+### 2. Mapa de Disco
 - Escolha qualquer unidade (`C:\`, `D:\`) ou pasta específica.
-- Varredura rápida e paralela em Rust com barra de progresso e cancelamento em tempo real (ignora links simbólicos e NTFS junctions).
+- Varredura rápida e paralela em Rust usando a API nativa do Windows (`FindFirstFileExW` + `FIND_FIRST_EX_LARGE_FETCH` + Rayon) com cálculo por pasta, barra de progresso e cancelamento em tempo real (ignora links simbólicos e NTFS junctions).
 - **Treemap proporcional à esquerda** (`<canvas>` squarified colorido por tipo de arquivo, com zoom por duplo clique e breadcrumb).
 - **Árvore virtualizada à direita** ordenada pelas pastas mais pesadas, com seleção sincronizada com o treemap.
-- Ações por item: **Abrir no Explorer**, **Copiar caminho**, **"Posso apagar isso?"** (explicação em linguagem simples + risco) e **Enviar para a Lixeira** (bloqueado em itens 🔴).
+- Ações por item: **Abrir no Explorer**, **Copiar caminho**, **"Posso apagar isso?"** (explicação em linguagem simples + risco) e **Enviar para a Lixeira** (bloqueado em itens protegidos).
 
-### 3. Inicialização, Processos e Perfil "Antes de Jogar"
+### 3. Inicialização, Processos e "Liberar RAM"
 - Gerencia itens de inicialização (*Startup*) via `StartupApproved` oficial do Windows (totalmente reversível).
 - Lista processos ordenados por consumo real de RAM/CPU e programas instalados pesados.
-- **Perfil "Antes de Jogar" (Dry-Run):** fecha apenas apps não essenciais selecionados por você, com lista de exceções (ex.: manter Discord/Spotify) e proteção total a anti-cheats (`Vanguard`, `EasyAntiCheat`, `BattlEye`, `FACEIT`).
+- **Liberar RAM (no Dashboard):** escolha manualmente os apps abertos em segundo plano que deseja encerrar, com proteção total a anti-cheats (`Vanguard`, `EasyAntiCheat`, `BattlEye`, `FACEIT`) e processos do sistema.
 
-### 4. Debloat de Apps Nativos (com Reinstalação)
+### 4. Aplicativos Nativos (com Reinstalação)
 - Remove apps pré-instalados usando apenas métodos oficiais (`winget uninstall` / `Remove-AppxPackage`).
-- **Guarda do OneDrive:** detecta automaticamente se `Documentos`, `Área de Trabalho` ou `Imagens` estão redirecionados para dentro do OneDrive e **bloqueia a remoção** com passo a passo seguro.
-- **Aviso Xbox:** alerta jogadores de Game Pass, Microsoft Store e CPUs Ryzen X3D antes de remover App Xbox / Game Bar.
+- **Guarda do OneDrive:** detecta automaticamente se `Documentos`, `Área de Trabalho` ou `Imagens` estão redirecionados para dentro do OneDrive e exibe aviso detalhado (com opção explícita de **"Desinstalar mesmo assim"** mediante confirmação de risco).
+- **Aviso para quem joga (Xbox):** alerta jogadores de Game Pass, Microsoft Store e CPUs Ryzen X3D antes de remover App Xbox / Game Bar.
 - **Histórico & Reinstalar:** todo app removido fica registrado localmente com comando exato e botão **"Reinstalar"** via `winget` ou Microsoft Store.
 
 ### 5. Plano de Energia, Game Mode / HAGS e Aparência do Windows
@@ -50,11 +50,11 @@ O Clearframe nasce com uma regra simples: **nada de placebo, nada de botões fal
 - Status real de **Game Mode** e **HAGS** com explicações neutras.
 - **Janela Aparência e Desempenho:** perfis *Melhor desempenho*, *Equilibrado (recomendado)*, *Melhor qualidade* e *Personalizado*, com pré-visualização, backup automático e botão **Restaurar padrão**.
 
-### 6. Módulo "Notebook Antigo" (Zero Placebo)
+### 6. Saúde e Hardware (Zero Placebo)
 - Diagnóstico de gargalo real: detecta HDD vs SSD, RAM ≤ 8 GB, disco < 15% livre, pagefile (nunca sugere desativar), temperatura ACPI, saúde da bateria (`powercfg /batteryreport`) e antivírus duplicados.
 - **SSD:** bloqueia desfragmentação e permite apenas **TRIM** (`defrag /L`).
 - **HDD:** permite desativar `Windows Search` e `SysMain` com reversão e destaca que trocar para SSD é o maior ganho real.
-- **Perfil Notebook Velho:** limita estado máximo da CPU em `99%` (desativa turbo agressivo para reduzir calor) e sugere limpeza física / pasta térmica quando há superaquecimento.
+- **Controle Térmico:** limita estado máximo da CPU em `99%` (desativa turbo agressivo para reduzir calor) e sugere limpeza física / pasta térmica quando há superaquecimento.
 - Execução oficial com saída ao vivo de **`sfc /scannow`** e **`DISM /Online /Cleanup-Image /RestoreHealth`**.
 - Links apenas para páginas oficiais de drivers (NVIDIA, AMD, Intel) — sem instaladores automáticos.
 

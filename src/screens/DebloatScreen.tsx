@@ -19,7 +19,8 @@ import { CommandPreview } from "../components/CommandPreview";
 export function DebloatScreen() {
   const [subTab, setSubTab] = useState<"catalog" | "history">("catalog");
   const [createRestorePoint, setCreateRestorePoint] = useState(true);
-  const [confirmApp, setConfirmApp] = useState<RemovableApp | null>(null);
+  const [confirmApp, setConfirmApp] = useState<{ app: RemovableApp; force: boolean } | null>(null);
+  const [acknowledgeForceRisk, setAcknowledgeForceRisk] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,21 +42,28 @@ export function DebloatScreen() {
 
   const handleConfirmRemove = async () => {
     if (!confirmApp) return;
-    setBusyId(confirmApp.id);
+    if (confirmApp.force && !acknowledgeForceRisk) return;
+    setBusyId(confirmApp.app.id);
     setError(null);
     setResultMsg(null);
     try {
-      const res = await api.removeNativeApp(confirmApp.id, createRestorePoint);
+      const res = await api.removeNativeApp(
+        confirmApp.app.id,
+        createRestorePoint,
+        confirmApp.force
+      );
       setResultMsg(
         `${res.output}${res.restorePointMessage ? ` (${res.restorePointMessage})` : ""}`
       );
       setConfirmApp(null);
+      setAcknowledgeForceRisk(false);
       appsQ.refetch();
       odQ.refetch();
       historyQ.refetch();
     } catch (e) {
       setError(String(e));
       setConfirmApp(null);
+      setAcknowledgeForceRisk(false);
     } finally {
       setBusyId(null);
     }
@@ -77,17 +85,18 @@ export function DebloatScreen() {
     }
   };
 
+  const oneDriveApp = appsQ.data?.find((a) => a.id === "onedrive");
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.06] pb-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
-            Apps Nativos do Windows (Debloat Reversível)
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
+            Aplicativos Nativos do Windows
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Remoção apenas via métodos oficiais (<span className="font-mono">winget</span> e{" "}
-            <span className="font-mono">Remove-AppxPackage</span>), com ponto de restauração e
-            botão para reinstalar.
+          <p className="mt-1 text-xs text-zinc-400">
+            Remoção via métodos oficiais (<span className="font-mono">winget</span> e{" "}
+            <span className="font-mono">Remove-AppxPackage</span>), com histórico para reinstalar.
           </p>
         </div>
 
@@ -98,60 +107,75 @@ export function DebloatScreen() {
             odQ.refetch();
             historyQ.refetch();
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-200 hover:bg-zinc-800"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Atualizar lista
+          Atualizar
         </button>
       </div>
 
-      {/* OneDrive Shell Folder Protection Banner */}
+      {/* OneDrive Shell Folder Warning with explicit "Desinstalar mesmo assim" option */}
       {odQ.data && odQ.data.isBlocked && (
-        <div className="rounded-2xl border border-rose-500/35 bg-rose-500/[0.08] p-4 text-xs text-rose-100">
-          <div className="flex items-start gap-2.5">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
-            <div className="space-y-1.5">
-              <div className="font-semibold text-rose-200">
-                Proteção OneDrive ativa: pastas pessoais redirecionadas detectadas
-              </div>
-              <p className="leading-relaxed text-rose-100/90">{odQ.data.guidance}</p>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {odQ.data.redirectedFolders.map((f) => (
-                  <span
-                    key={f}
-                    className="rounded bg-rose-950/80 px-2 py-0.5 font-mono text-[11px] text-rose-200"
-                  >
-                    {f}
-                  </span>
-                ))}
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-4 text-xs text-amber-100">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+              <div className="space-y-1.5">
+                <div className="font-semibold text-amber-200">
+                  Atenção ao OneDrive: pastas pessoais redirecionadas detectadas
+                </div>
+                <p className="leading-relaxed text-amber-100/85">{odQ.data.guidance}</p>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {odQ.data.redirectedFolders.map((f) => (
+                    <span
+                      key={f}
+                      className="rounded bg-black/40 px-2 py-0.5 font-mono text-[11px] text-amber-200"
+                    >
+                      {f}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
+
+            {oneDriveApp?.installed && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAcknowledgeForceRisk(false);
+                  setConfirmApp({ app: oneDriveApp, force: true });
+                }}
+                className="shrink-0 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25"
+              >
+                Desinstalar mesmo assim
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* Tabs + Restore Point Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1 rounded-lg border border-white/[0.06] bg-[#111115] p-1">
           <button
             type="button"
             onClick={() => setSubTab("catalog")}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
               subTab === "catalog"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                ? "bg-white/[0.1] text-zinc-100"
+                : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Boxes className="h-3.5 w-3.5" />
-            Apps Nativos ({appsQ.data?.filter((a) => a.installed).length ?? 0} instalados)
+            Instalados ({appsQ.data?.filter((a) => a.installed).length ?? 0})
           </button>
           <button
             type="button"
             onClick={() => setSubTab("history")}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
               subTab === "history"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                ? "bg-white/[0.1] text-zinc-100"
+                : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -159,25 +183,25 @@ export function DebloatScreen() {
           </button>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
           <input
             type="checkbox"
             checked={createRestorePoint}
             onChange={(e) => setCreateRestorePoint(e.target.checked)}
             className="h-3.5 w-3.5 accent-emerald-500"
           />
-          Criar Ponto de Restauração automático antes de remover
+          Criar Ponto de Restauração antes de remover
         </label>
       </div>
 
       {resultMsg && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+        <div className="flex items-start gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.07] p-3.5 text-xs text-emerald-200">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="whitespace-pre-wrap">{resultMsg}</span>
         </div>
       )}
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
           {error}
         </div>
       )}
@@ -187,10 +211,10 @@ export function DebloatScreen() {
           {(appsQ.data ?? []).map((app) => (
             <div
               key={app.id}
-              className={`flex flex-col justify-between rounded-2xl border p-4 ${
+              className={`flex flex-col justify-between rounded-xl border p-4 ${
                 app.blockedReason
-                  ? "border-rose-500/30 bg-rose-500/[0.03]"
-                  : "border-zinc-800/80 bg-[#111114]"
+                  ? "border-amber-500/25 bg-amber-500/[0.02]"
+                  : "border-white/[0.07] bg-[#111115]"
               }`}
             >
               <div className="space-y-2">
@@ -205,10 +229,8 @@ export function DebloatScreen() {
                     </div>
                   </div>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                      app.installed
-                        ? "bg-zinc-800 text-zinc-200"
-                        : "bg-zinc-900 text-zinc-500"
+                    className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                      app.installed ? "bg-zinc-800 text-zinc-200" : "bg-zinc-900 text-zinc-500"
                     }`}
                   >
                     {app.installed ? "Instalado" : "Não instalado"}
@@ -218,20 +240,21 @@ export function DebloatScreen() {
                 <p className="text-xs leading-relaxed text-zinc-400">{app.description}</p>
 
                 {app.warning && (
-                  <div className="flex items-start gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+                  <div className="flex items-start gap-1.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.06] p-2.5 text-[11px] text-amber-200/90">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
                     <span>{app.warning}</span>
                   </div>
                 )}
 
                 {app.blockedReason && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-200">
-                    Remoção bloqueada: pastas pessoais estão dentro do OneDrive.
+                  <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.08] p-2.5 text-[11px] text-amber-200">
+                    Pastas pessoais estão redirecionadas para o OneDrive. Desative o backup antes ou
+                    use &ldquo;Desinstalar mesmo assim&rdquo;.
                   </div>
                 )}
               </div>
 
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-zinc-800/70 pt-3">
+              <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
                 {app.storeUrl ? (
                   <button
                     type="button"
@@ -246,14 +269,31 @@ export function DebloatScreen() {
                 )}
 
                 {app.installed ? (
-                  <button
-                    type="button"
-                    disabled={Boolean(app.blockedReason) || busyId === app.id}
-                    onClick={() => setConfirmApp(app)}
-                    className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {app.blockedReason ? "Bloqueado" : "Revisar e Remover"}
-                  </button>
+                  app.blockedReason ? (
+                    <button
+                      type="button"
+                      disabled={busyId === app.id}
+                      onClick={() => {
+                        setAcknowledgeForceRisk(false);
+                        setConfirmApp({ app, force: true });
+                      }}
+                      className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-40"
+                    >
+                      Desinstalar mesmo assim
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyId === app.id}
+                      onClick={() => {
+                        setAcknowledgeForceRisk(false);
+                        setConfirmApp({ app, force: false });
+                      }}
+                      className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-rose-500/15 hover:border-rose-500/35 hover:text-rose-200 disabled:opacity-40"
+                    >
+                      Revisar e Remover
+                    </button>
+                  )
                 ) : (
                   <span className="text-[11px] text-zinc-500">Já removido</span>
                 )}
@@ -266,21 +306,21 @@ export function DebloatScreen() {
       {subTab === "history" && (
         <div className="space-y-3">
           {(historyQ.data ?? []).length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-800 bg-[#111114]/60 p-10 text-center text-xs text-zinc-400">
-              Nenhum app foi removido pelo Clearframe ainda. Tudo que você remover aparecerá aqui
-              com o botão de reinstalação.
+            <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#111115]/50 p-10 text-center text-xs text-zinc-400">
+              Nenhum app foi removido ainda. Tudo que você remover aparecerá aqui com opção de
+              reinstalação.
             </div>
           ) : (
             (historyQ.data ?? []).map((rec) => (
               <div
                 key={rec.id}
-                className="space-y-3 rounded-2xl border border-zinc-800 bg-[#111114] p-4"
+                className="space-y-3 rounded-xl border border-white/[0.07] bg-[#111115] p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-sm font-semibold text-zinc-100">{rec.name}</div>
                     <div className="text-xs text-zinc-400">
-                      Removido em {formatDateTime(rec.removedAt)} · Pacote:{" "}
+                      Removido em {formatDateTime(rec.removedAt)} ·{" "}
                       <span className="font-mono">{rec.packageName}</span>
                     </div>
                   </div>
@@ -300,7 +340,7 @@ export function DebloatScreen() {
                         type="button"
                         disabled={busyId === rec.id}
                         onClick={() => handleReinstall(rec.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white disabled:opacity-50"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         {busyId === rec.id ? "Reinstalando..." : "Reinstalar via winget"}
@@ -318,14 +358,16 @@ export function DebloatScreen() {
         </div>
       )}
 
-      {/* Dry-Run Command Confirmation Modal */}
+      {/* Confirmation Modal */}
       {confirmApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-800 bg-[#111114] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-xl overflow-hidden rounded-xl border border-zinc-800 bg-[#111115] shadow-2xl">
             <div className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-100">
-                  Confirmar remoção: {confirmApp.name}
+                  {confirmApp.force
+                    ? `Desinstalar mesmo assim: ${confirmApp.app.name}`
+                    : `Confirmar remoção: ${confirmApp.app.name}`}
                 </h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
                   Você poderá reinstalar este app depois na aba &ldquo;Histórico e Reinstalar&rdquo;.
@@ -340,25 +382,41 @@ export function DebloatScreen() {
               </button>
             </div>
             <div className="space-y-3 px-5 py-4 text-xs">
-              {confirmApp.warning && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-amber-200">
-                  {confirmApp.warning}
+              {confirmApp.force && (
+                <div className="space-y-2.5 rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-rose-100">
+                  <div className="font-semibold text-rose-200">
+                    Aviso de risco — pastas redirecionadas detectadas
+                  </div>
+                  <p className="leading-relaxed">
+                    Arquivos que existem apenas na nuvem (sem cópia local) deixarão de sincronizar,
+                    e atalhos que apontam para a pasta OneDrive podem precisar ser ajustados.
+                  </p>
+                  <label className="flex cursor-pointer items-center gap-2 pt-1 font-medium text-rose-100">
+                    <input
+                      type="checkbox"
+                      checked={acknowledgeForceRisk}
+                      onChange={(e) => setAcknowledgeForceRisk(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-rose-500"
+                    />
+                    Entendo o risco e quero desinstalar o OneDrive mesmo assim
+                  </label>
                 </div>
               )}
+
+              {confirmApp.app.warning && !confirmApp.force && (
+                <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.08] p-3 text-amber-200">
+                  {confirmApp.app.warning}
+                </div>
+              )}
+
               <CommandPreview
-                command={confirmApp.removeCommand}
+                command={confirmApp.app.removeCommand}
                 label="Comando oficial de remoção"
               />
               <CommandPreview
-                command={confirmApp.reinstallCommand}
+                command={confirmApp.app.reinstallCommand}
                 label="Como reinstalar caso mude de ideia"
               />
-              <p className="text-zinc-400">
-                Ponto de restauração automático:{" "}
-                <strong className="text-zinc-200">
-                  {createRestorePoint ? "Ativado" : "Desativado"}
-                </strong>
-              </p>
             </div>
             <div className="flex justify-end gap-2 border-t border-zinc-800 bg-zinc-950/60 px-5 py-3.5 text-xs">
               <button
@@ -370,11 +428,17 @@ export function DebloatScreen() {
               </button>
               <button
                 type="button"
-                disabled={busyId === confirmApp.id}
+                disabled={
+                  busyId === confirmApp.app.id || (confirmApp.force && !acknowledgeForceRisk)
+                }
                 onClick={handleConfirmRemove}
-                className="rounded-lg bg-rose-500 px-4 py-2 font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+                className="rounded-lg bg-rose-500 px-4 py-2 font-semibold text-white hover:bg-rose-400 disabled:opacity-40"
               >
-                {busyId === confirmApp.id ? "Removendo..." : "Confirmar remoção"}
+                {busyId === confirmApp.app.id
+                  ? "Removendo..."
+                  : confirmApp.force
+                    ? "Desinstalar mesmo assim"
+                    : "Confirmar remoção"}
               </button>
             </div>
           </div>

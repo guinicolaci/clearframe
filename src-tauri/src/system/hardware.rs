@@ -1,8 +1,68 @@
 use serde::{Deserialize, Serialize};
-use sysinfo::{Disks, System};
+use std::sync::Mutex;
+use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
+use sysinfo::Disks;
 
 use crate::cleaner::quick_reclaimable_estimate;
 use crate::system::elevation::{is_elevated, run_powershell};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveMetrics {
+    pub cpu_usage_percent: f32,
+    pub ram_total_bytes: u64,
+    pub ram_used_bytes: u64,
+    pub ram_usage_percent: f64,
+    pub process_count: usize,
+}
+
+pub struct LiveMetricsState {
+    sys: Mutex<System>,
+}
+
+impl Default for LiveMetricsState {
+    fn default() -> Self {
+        let mut sys = System::new_with_specifics(
+            RefreshKind::nothing()
+                .with_cpu(CpuRefreshKind::everything())
+                .with_memory(MemoryRefreshKind::everything()),
+        );
+        sys.refresh_cpu_usage();
+        Self {
+            sys: Mutex::new(sys),
+        }
+    }
+}
+
+impl LiveMetricsState {
+    pub fn sample(&self) -> LiveMetrics {
+        let Ok(mut sys) = self.sys.lock() else {
+            return LiveMetrics {
+                cpu_usage_percent: 0.0,
+                ram_total_bytes: 0,
+                ram_used_bytes: 0,
+                ram_usage_percent: 0.0,
+                process_count: 0,
+            };
+        };
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
+        let ram_total = sys.total_memory();
+        let ram_used = sys.used_memory();
+        let ram_pct = if ram_total > 0 {
+            (ram_used as f64 / ram_total as f64) * 100.0
+        } else {
+            0.0
+        };
+        LiveMetrics {
+            cpu_usage_percent: sys.global_cpu_usage(),
+            ram_total_bytes: ram_total,
+            ram_used_bytes: ram_used,
+            ram_usage_percent: ram_pct,
+            process_count: sys.processes().len(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

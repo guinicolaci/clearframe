@@ -1,8 +1,8 @@
-use jwalk::WalkDir;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter};
@@ -99,156 +99,436 @@ impl DiskScanController {
     }
 }
 
-pub fn categorize_extension(path: &Path) -> FileCategory {
-    let norm = path.to_string_lossy().to_ascii_lowercase();
-    if norm.contains("\\steamapps\\")
-        || norm.contains("\\epic games\\")
-        || norm.contains("\\riot games\\")
-        || norm.contains("\\xboxgames\\")
+pub fn categorize_name(path_lower: &str, name: &str) -> FileCategory {
+    if path_lower.contains("\\steamapps\\")
+        || path_lower.contains("\\epic games\\")
+        || path_lower.contains("\\riot games\\")
+        || path_lower.contains("\\xboxgames\\")
     {
         return FileCategory::Games;
     }
 
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+    let Some(dot) = name.rfind('.') else {
         return FileCategory::Other;
     };
-    match ext.to_ascii_lowercase().as_str() {
-        "mp4" | "mkv" | "avi" | "mov" | "webm" | "wmv" | "flv" => FileCategory::Video,
-        "pak" | "vpk" | "wad" | "uasset" | "bik" | "bk2" | "rpf" | "bsa" | "ba2" => {
-            FileCategory::Games
-        }
-        "zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "iso" | "cab" => FileCategory::Archives,
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "psd" | "svg" | "tiff" => {
-            FileCategory::Images
-        }
-        "mp3" | "wav" | "flac" | "ogg" | "aac" | "m4a" => FileCategory::Audio,
-        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "md" => {
-            FileCategory::Documents
-        }
-        "rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "cs" | "cpp" | "c" | "h" | "json" | "toml"
-        | "yaml" | "yml" | "html" | "css" => FileCategory::Code,
-        "exe" | "msi" | "msix" | "bat" | "ps1" | "cmd" => FileCategory::Executables,
-        "sys" | "dll" | "drv" | "mui" | "cat" | "etl" | "evtx" => FileCategory::System,
-        _ => FileCategory::Other,
+    let ext = &name[dot + 1..];
+    if ext.eq_ignore_ascii_case("mp4")
+        || ext.eq_ignore_ascii_case("mkv")
+        || ext.eq_ignore_ascii_case("avi")
+        || ext.eq_ignore_ascii_case("mov")
+        || ext.eq_ignore_ascii_case("webm")
+        || ext.eq_ignore_ascii_case("wmv")
+    {
+        FileCategory::Video
+    } else if ext.eq_ignore_ascii_case("pak")
+        || ext.eq_ignore_ascii_case("vpk")
+        || ext.eq_ignore_ascii_case("wad")
+        || ext.eq_ignore_ascii_case("uasset")
+        || ext.eq_ignore_ascii_case("bik")
+        || ext.eq_ignore_ascii_case("bk2")
+        || ext.eq_ignore_ascii_case("rpf")
+        || ext.eq_ignore_ascii_case("bsa")
+        || ext.eq_ignore_ascii_case("ba2")
+    {
+        FileCategory::Games
+    } else if ext.eq_ignore_ascii_case("zip")
+        || ext.eq_ignore_ascii_case("rar")
+        || ext.eq_ignore_ascii_case("7z")
+        || ext.eq_ignore_ascii_case("tar")
+        || ext.eq_ignore_ascii_case("gz")
+        || ext.eq_ignore_ascii_case("iso")
+        || ext.eq_ignore_ascii_case("cab")
+    {
+        FileCategory::Archives
+    } else if ext.eq_ignore_ascii_case("png")
+        || ext.eq_ignore_ascii_case("jpg")
+        || ext.eq_ignore_ascii_case("jpeg")
+        || ext.eq_ignore_ascii_case("webp")
+        || ext.eq_ignore_ascii_case("gif")
+        || ext.eq_ignore_ascii_case("psd")
+        || ext.eq_ignore_ascii_case("bmp")
+    {
+        FileCategory::Images
+    } else if ext.eq_ignore_ascii_case("mp3")
+        || ext.eq_ignore_ascii_case("wav")
+        || ext.eq_ignore_ascii_case("flac")
+        || ext.eq_ignore_ascii_case("ogg")
+        || ext.eq_ignore_ascii_case("aac")
+    {
+        FileCategory::Audio
+    } else if ext.eq_ignore_ascii_case("pdf")
+        || ext.eq_ignore_ascii_case("doc")
+        || ext.eq_ignore_ascii_case("docx")
+        || ext.eq_ignore_ascii_case("xls")
+        || ext.eq_ignore_ascii_case("xlsx")
+        || ext.eq_ignore_ascii_case("ppt")
+        || ext.eq_ignore_ascii_case("pptx")
+    {
+        FileCategory::Documents
+    } else if ext.eq_ignore_ascii_case("rs")
+        || ext.eq_ignore_ascii_case("ts")
+        || ext.eq_ignore_ascii_case("tsx")
+        || ext.eq_ignore_ascii_case("js")
+        || ext.eq_ignore_ascii_case("py")
+        || ext.eq_ignore_ascii_case("cs")
+        || ext.eq_ignore_ascii_case("cpp")
+        || ext.eq_ignore_ascii_case("json")
+    {
+        FileCategory::Code
+    } else if ext.eq_ignore_ascii_case("exe")
+        || ext.eq_ignore_ascii_case("msi")
+        || ext.eq_ignore_ascii_case("msix")
+    {
+        FileCategory::Executables
+    } else if ext.eq_ignore_ascii_case("sys")
+        || ext.eq_ignore_ascii_case("dll")
+        || ext.eq_ignore_ascii_case("drv")
+        || ext.eq_ignore_ascii_case("etl")
+        || ext.eq_ignore_ascii_case("evtx")
+    {
+        FileCategory::System
+    } else {
+        FileCategory::Other
     }
 }
 
-/// Compact arena node so scanning large drives stays memory-efficient.
-struct ArenaNode {
+struct ScanCounters {
+    files: AtomicU64,
+    dirs: AtomicU64,
+    bytes: AtomicU64,
+    skipped_perm: AtomicU64,
+    skipped_reparse: AtomicU64,
+    cancel: Arc<AtomicBool>,
+    last_emit: Mutex<Instant>,
+    app: AppHandle,
+    scan_id: String,
+}
+
+impl ScanCounters {
+    fn maybe_emit(&self, current_path: &Path) {
+        if let Ok(mut guard) = self.last_emit.try_lock()
+            && guard.elapsed().as_millis() >= 140
+        {
+            *guard = Instant::now();
+            let _ = self.app.emit(
+                "disk-scan-progress",
+                DiskScanProgress {
+                    scan_id: self.scan_id.clone(),
+                    scanned_files: self.files.load(Ordering::Relaxed),
+                    scanned_dirs: self.dirs.load(Ordering::Relaxed),
+                    scanned_bytes: self.bytes.load(Ordering::Relaxed),
+                    current_path: current_path.to_string_lossy().to_string(),
+                    done: false,
+                    cancelled: false,
+                },
+            );
+        }
+    }
+}
+
+struct RawNode {
     name: String,
     path: PathBuf,
     is_dir: bool,
     size_bytes: u64,
     file_count: u64,
     category: FileCategory,
-    children: Vec<usize>,
+    children: Vec<RawNode>,
 }
 
-fn compute_totals(arena: &mut [ArenaNode], idx: usize) -> (u64, u64) {
-    if !arena[idx].is_dir {
-        return (arena[idx].size_bytes, 1);
+/// Fast native Win32 directory enumeration using `FindFirstFileExW` with `FindExInfoBasic`
+/// and `FIND_FIRST_EX_LARGE_FETCH` — fetches file size AND attributes (including reparse points)
+/// in a single batched kernel call per directory with zero extra `stat()` syscalls per file!
+type DirListing = (Vec<(String, PathBuf)>, Vec<(String, PathBuf, u64)>, u64);
+
+#[cfg(windows)]
+fn read_dir_fast(dir: &Path) -> Result<DirListing, ()> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW,
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FIND_FIRST_EX_LARGE_FETCH,
+        WIN32_FIND_DATAW,
+    };
+
+    // Build extended-length wildcard query `\\?\C:\foo\*`
+    let dir_str = dir.to_string_lossy();
+    let base = if dir_str.starts_with(r"\\?\") {
+        dir_str.trim_end_matches('\\').to_string()
+    } else {
+        format!(r"\\?\{}", dir_str.trim_end_matches('\\'))
+    };
+    let mut wide_pattern: Vec<u16> = OsString::from(format!(r"{base}\*"))
+        .encode_wide()
+        .collect();
+    wide_pattern.push(0);
+
+    let mut data: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
+    let handle = unsafe {
+        FindFirstFileExW(
+            wide_pattern.as_ptr(),
+            FindExInfoBasic,
+            (&mut data as *mut WIN32_FIND_DATAW).cast(),
+            FindExSearchNameMatch,
+            std::ptr::null(),
+            FIND_FIRST_EX_LARGE_FETCH,
+        )
+    };
+
+    if handle == INVALID_HANDLE_VALUE {
+        return Err(());
     }
-    let child_indices = arena[idx].children.clone();
-    let mut sum_bytes = 0u64;
-    let mut sum_files = 0u64;
-    let mut cat_bytes: HashMap<u8, u64> = HashMap::new();
 
-    for c_idx in child_indices {
-        let (cb, cf) = compute_totals(arena, c_idx);
-        sum_bytes = sum_bytes.saturating_add(cb);
-        sum_files = sum_files.saturating_add(cf);
-        let cat_key = arena[c_idx].category as u8;
-        *cat_bytes.entry(cat_key).or_insert(0) += cb;
+    let mut subdirs = Vec::new();
+    let mut files = Vec::new();
+    let mut reparse_count = 0u64;
+
+    loop {
+        let name_len = data
+            .cFileName
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(data.cFileName.len());
+        let name_os = OsString::from_wide(&data.cFileName[..name_len]);
+        let name = name_os.to_string_lossy().to_string();
+
+        if name != "." && name != ".." {
+            let attrs = data.dwFileAttributes;
+            if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                reparse_count += 1;
+            } else if (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 {
+                subdirs.push((name.clone(), dir.join(&name)));
+            } else {
+                let size = ((data.nFileSizeHigh as u64) << 32) | (data.nFileSizeLow as u64);
+                files.push((name.clone(), dir.join(&name), size));
+            }
+        }
+
+        let has_next = unsafe { FindNextFileW(handle, &mut data) };
+        if has_next == 0 {
+            break;
+        }
     }
 
-    arena[idx].size_bytes = sum_bytes;
-    arena[idx].file_count = sum_files;
+    unsafe {
+        FindClose(handle);
+    }
 
-    // Assign dominant file category to directory for treemap coloring
-    if let Some((&best_key, _)) = cat_bytes.iter().max_by_key(|(_, v)| *v) {
-        arena[idx].category = match best_key {
-            0 => FileCategory::Video,
-            1 => FileCategory::Games,
-            2 => FileCategory::Archives,
-            3 => FileCategory::Images,
-            4 => FileCategory::Audio,
-            5 => FileCategory::Documents,
-            6 => FileCategory::Code,
-            7 => FileCategory::Executables,
-            8 => FileCategory::System,
-            _ => FileCategory::Other,
+    Ok((subdirs, files, reparse_count))
+}
+
+#[cfg(not(windows))]
+fn read_dir_fast(dir: &Path) -> Result<DirListing, ()> {
+    let entries = std::fs::read_dir(dir).map_err(|_| ())?;
+    let mut subdirs = Vec::new();
+    let mut files = Vec::new();
+    let mut reparse = 0u64;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if let Ok(ft) = entry.file_type() {
+            if ft.is_symlink() {
+                reparse += 1;
+            } else if ft.is_dir() {
+                subdirs.push((name, p));
+            } else if ft.is_file() {
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                files.push((name, p, size));
+            }
+        }
+    }
+    Ok((subdirs, files, reparse))
+}
+
+/// Parallel folder-first recursive scan using Rayon.
+/// Keeps full folder hierarchy up to `KEEP_DEPTH` and aggregates direct files cleanly.
+fn scan_dir_parallel(dir: &Path, name: String, depth: usize, counters: &ScanCounters) -> RawNode {
+    if counters.cancel.load(Ordering::Relaxed) {
+        return RawNode {
+            name,
+            path: dir.to_path_buf(),
+            is_dir: true,
+            size_bytes: 0,
+            file_count: 0,
+            category: FileCategory::Other,
+            children: Vec::new(),
         };
     }
 
-    (sum_bytes, sum_files)
-}
+    counters.dirs.fetch_add(1, Ordering::Relaxed);
+    if depth <= 3 {
+        counters.maybe_emit(dir);
+    }
 
-fn export_tree(
-    arena: &[ArenaNode],
-    idx: usize,
-    depth: usize,
-    max_depth: usize,
-    max_children: usize,
-    id_map: &mut HashMap<String, String>,
-) -> DiskNode {
-    let node = &arena[idx];
-    let node_id = format!("n{idx}");
-    let path_str = node.path.to_string_lossy().to_string();
-    id_map.insert(node_id.clone(), path_str.clone());
+    let Ok((subdirs, files, reparse)) = read_dir_fast(dir) else {
+        counters.skipped_perm.fetch_add(1, Ordering::Relaxed);
+        return RawNode {
+            name,
+            path: dir.to_path_buf(),
+            is_dir: true,
+            size_bytes: 0,
+            file_count: 0,
+            category: FileCategory::Other,
+            children: Vec::new(),
+        };
+    };
 
-    let mut children_out = Vec::new();
-    if node.is_dir && depth < max_depth && !node.children.is_empty() {
-        let mut sorted = node.children.clone();
-        sorted.sort_by(|a, b| arena[*b].size_bytes.cmp(&arena[*a].size_bytes));
+    if reparse > 0 {
+        counters.skipped_reparse.fetch_add(reparse, Ordering::Relaxed);
+    }
 
-        let mut other_bytes = 0u64;
-        let mut other_files = 0u64;
+    let mut direct_bytes = 0u64;
+    let direct_file_count = files.len() as u64;
+    let mut cat_bytes = [0u64; 10];
+    let dir_lower = dir.to_string_lossy().to_ascii_lowercase();
 
-        for (pos, c_idx) in sorted.into_iter().enumerate() {
-            let child = &arena[c_idx];
-            if child.size_bytes == 0 {
-                continue;
-            }
-            if pos < max_children {
-                children_out.push(export_tree(
-                    arena,
-                    c_idx,
-                    depth + 1,
-                    max_depth,
-                    if depth == 0 { 60 } else { 30 },
-                    id_map,
-                ));
-            } else {
-                other_bytes = other_bytes.saturating_add(child.size_bytes);
-                other_files = other_files.saturating_add(child.file_count.max(1));
+    for (_, _, sz) in &files {
+        direct_bytes = direct_bytes.saturating_add(*sz);
+    }
+    if direct_file_count > 0 {
+        counters.files.fetch_add(direct_file_count, Ordering::Relaxed);
+        counters.bytes.fetch_add(direct_bytes, Ordering::Relaxed);
+    }
+
+    // Recurse into subdirectories in parallel at shallow depths for maximum throughput without oversubscription
+    let sub_nodes: Vec<RawNode> = if depth < 4 && subdirs.len() > 1 {
+        subdirs
+            .into_par_iter()
+            .map(|(sname, spath)| scan_dir_parallel(&spath, sname, depth + 1, counters))
+            .collect()
+    } else {
+        subdirs
+            .into_iter()
+            .map(|(sname, spath)| scan_dir_parallel(&spath, sname, depth + 1, counters))
+            .collect()
+    };
+
+    let mut total_bytes = direct_bytes;
+    let mut total_files = direct_file_count;
+
+    for sn in &sub_nodes {
+        total_bytes = total_bytes.saturating_add(sn.size_bytes);
+        total_files = total_files.saturating_add(sn.file_count);
+        cat_bytes[sn.category as usize] = cat_bytes[sn.category as usize].saturating_add(sn.size_bytes);
+    }
+
+    // Categorize direct files only if they meaningfully contribute to this folder
+    let mut kept_children: Vec<RawNode> = Vec::new();
+    const MAX_TREE_DEPTH: usize = 5;
+
+    if depth < MAX_TREE_DEPTH {
+        for sn in sub_nodes {
+            if sn.size_bytes > 0 {
+                kept_children.push(sn);
             }
         }
 
-        if other_bytes > 0 {
-            children_out.push(DiskNode {
-                id: format!("agg_{idx}"),
-                name: format!("Outros itens menores ({other_files})"),
-                path: path_str.clone(),
-                is_dir: false,
-                size_bytes: other_bytes,
-                file_count: other_files,
-                category: FileCategory::Other,
-                risk: RiskLevel::Critical, // Aggregate pseudo-node cannot be deleted directly
-                children: Vec::new(),
-            });
+        // Keep the top direct files (e.g. >= 2 MB or top 20) so both folders and huge files show up
+        let mut sorted_files = files;
+        sorted_files.sort_unstable_by_key(|a| std::cmp::Reverse(a.2));
+        for (idx, (fname, fpath, fsize)) in sorted_files.into_iter().enumerate() {
+            let cat = categorize_name(&dir_lower, &fname);
+            cat_bytes[cat as usize] = cat_bytes[cat as usize].saturating_add(fsize);
+            if idx < 25 && fsize >= 1024 * 1024 {
+                kept_children.push(RawNode {
+                    name: fname,
+                    path: fpath,
+                    is_dir: false,
+                    size_bytes: fsize,
+                    file_count: 1,
+                    category: cat,
+                    children: Vec::new(),
+                });
+            }
+        }
+
+        kept_children.sort_unstable_by_key(|a| std::cmp::Reverse(a.size_bytes));
+        kept_children.truncate(if depth == 0 { 80 } else { 40 });
+    } else if direct_bytes > 0 {
+        for (fname, _, fsize) in files.iter().take(30) {
+            let cat = categorize_name(&dir_lower, fname);
+            cat_bytes[cat as usize] = cat_bytes[cat as usize].saturating_add(*fsize);
         }
     }
 
+    let dominant_idx = cat_bytes
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, v)| *v)
+        .map(|(i, _)| i)
+        .unwrap_or(9);
+
+    let dominant_cat = match dominant_idx {
+        0 => FileCategory::Video,
+        1 => FileCategory::Games,
+        2 => FileCategory::Archives,
+        3 => FileCategory::Images,
+        4 => FileCategory::Audio,
+        5 => FileCategory::Documents,
+        6 => FileCategory::Code,
+        7 => FileCategory::Executables,
+        8 => FileCategory::System,
+        _ => FileCategory::Other,
+    };
+
+    RawNode {
+        name,
+        path: dir.to_path_buf(),
+        is_dir: true,
+        size_bytes: total_bytes,
+        file_count: total_files,
+        category: dominant_cat,
+        children: kept_children,
+    }
+}
+
+fn assign_ids_and_export(
+    raw: RawNode,
+    next_id: &mut usize,
+    id_map: &mut HashMap<String, String>,
+) -> DiskNode {
+    let id = format!("n{}", *next_id);
+    *next_id += 1;
+    let path_str = raw.path.to_string_lossy().to_string();
+    id_map.insert(id.clone(), path_str.clone());
+    let risk = classify_path(&raw.path);
+
+    let children: Vec<DiskNode> = raw
+        .children
+        .into_iter()
+        .map(|c| assign_ids_and_export(c, next_id, id_map))
+        .collect();
+
     DiskNode {
-        id: node_id,
-        name: node.name.clone(),
+        id,
+        name: raw.name,
         path: path_str,
-        is_dir: node.is_dir,
-        size_bytes: node.size_bytes,
-        file_count: node.file_count,
-        category: node.category,
-        risk: classify_path(&node.path),
-        children: children_out,
+        is_dir: raw.is_dir,
+        size_bytes: raw.size_bytes,
+        file_count: raw.file_count,
+        category: raw.category,
+        risk,
+        children,
+    }
+}
+
+fn collect_top_folders(node: &DiskNode, out: &mut Vec<DiskNode>) {
+    for c in &node.children {
+        if c.is_dir && c.size_bytes > 0 {
+            out.push(DiskNode {
+                id: c.id.clone(),
+                name: c.name.clone(),
+                path: c.path.clone(),
+                is_dir: true,
+                size_bytes: c.size_bytes,
+                file_count: c.file_count,
+                category: c.category,
+                risk: c.risk,
+                children: Vec::new(),
+            });
+            collect_top_folders(c, out);
+        }
     }
 }
 
@@ -273,208 +553,45 @@ pub fn scan_disk(
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| root_path.to_string_lossy().to_string());
 
-    let mut arena = vec![ArenaNode {
-        name: root_name,
-        path: root_path.clone(),
-        is_dir: true,
-        size_bytes: 0,
-        file_count: 0,
-        category: FileCategory::Other,
-        children: Vec::new(),
-    }];
-    let mut path_to_idx: HashMap<PathBuf, usize> = HashMap::new();
-    path_to_idx.insert(root_path.clone(), 0);
+    let counters = ScanCounters {
+        files: AtomicU64::new(0),
+        dirs: AtomicU64::new(0),
+        bytes: AtomicU64::new(0),
+        skipped_perm: AtomicU64::new(0),
+        skipped_reparse: AtomicU64::new(0),
+        cancel: Arc::clone(&cancel_flag),
+        last_emit: Mutex::new(Instant::now()),
+        app: app.clone(),
+        scan_id: scan_id.clone(),
+    };
 
-    let mut scanned_files = 0u64;
-    let mut scanned_dirs = 0u64;
-    let mut scanned_bytes = 0u64;
-    let mut skipped_permission = 0u64;
-    let mut skipped_reparse = 0u64;
-    let mut last_emit = Instant::now();
-
-    // Limit total indexed nodes to prevent OOM on huge drives while still accumulating directory sizes accurately
-    const MAX_DETAILED_NODES: usize = 350_000;
-
-    let walker = WalkDir::new(&root_path)
-        .follow_links(false)
-        .skip_hidden(false)
-        .sort(false);
-
-    for entry_res in walker {
-        if cancel_flag.load(Ordering::Relaxed) {
-            break;
-        }
-        let Ok(entry) = entry_res else {
-            skipped_permission += 1;
-            continue;
-        };
-        let p = entry.path();
-        if p == root_path {
-            continue;
-        }
-        if is_symlink_or_reparse(&p) {
-            skipped_reparse += 1;
-            continue;
-        }
-
-        let Some(parent) = p.parent() else {
-            continue;
-        };
-
-        // Ensure parent chain exists in arena
-        let parent_idx = if let Some(&idx) = path_to_idx.get(parent) {
-            idx
-        } else {
-            0
-        };
-
-        let is_dir = entry.file_type().is_dir();
-        let file_name = entry.file_name().to_string_lossy().to_string();
-
-        if is_dir {
-            scanned_dirs += 1;
-            if arena.len() < MAX_DETAILED_NODES {
-                let new_idx = arena.len();
-                arena.push(ArenaNode {
-                    name: file_name,
-                    path: p.clone(),
-                    is_dir: true,
-                    size_bytes: 0,
-                    file_count: 0,
-                    category: FileCategory::Other,
-                    children: Vec::new(),
-                });
-                arena[parent_idx].children.push(new_idx);
-                path_to_idx.insert(p.clone(), new_idx);
-            }
-        } else {
-            let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-            scanned_files += 1;
-            scanned_bytes = scanned_bytes.saturating_add(size);
-
-            if arena.len() < MAX_DETAILED_NODES && size >= 64 * 1024 {
-                let new_idx = arena.len();
-                let cat = categorize_extension(&p);
-                arena.push(ArenaNode {
-                    name: file_name,
-                    path: p.clone(),
-                    is_dir: false,
-                    size_bytes: size,
-                    file_count: 1,
-                    category: cat,
-                    children: Vec::new(),
-                });
-                arena[parent_idx].children.push(new_idx);
-            } else {
-                // Accumulate tiny files directly into parent folder to save RAM
-                arena[parent_idx].size_bytes = arena[parent_idx].size_bytes.saturating_add(size);
-                arena[parent_idx].file_count = arena[parent_idx].file_count.saturating_add(1);
-            }
-        }
-
-        if last_emit.elapsed().as_millis() >= 150 {
-            let _ = app.emit(
-                "disk-scan-progress",
-                DiskScanProgress {
-                    scan_id: scan_id.clone(),
-                    scanned_files,
-                    scanned_dirs,
-                    scanned_bytes,
-                    current_path: p.to_string_lossy().to_string(),
-                    done: false,
-                    cancelled: false,
-                },
-            );
-            last_emit = Instant::now();
-        }
-    }
-
+    let raw_root = scan_dir_parallel(&root_path, root_name, 0, &counters);
     let was_cancelled = cancel_flag.load(Ordering::Relaxed);
     controller.unregister(&scan_id);
 
-    // Fix recursive summation while preserving tiny-file sums already added to directories
-    fn compute_totals_preserving_self(arena: &mut [ArenaNode], idx: usize) -> (u64, u64) {
-        if !arena[idx].is_dir {
-            return (arena[idx].size_bytes, 1);
-        }
-        let child_indices = arena[idx].children.clone();
-        let mut sum_bytes = arena[idx].size_bytes;
-        let mut sum_files = arena[idx].file_count;
-        let mut cat_bytes: HashMap<u8, u64> = HashMap::new();
-
-        for c_idx in child_indices {
-            let (cb, cf) = compute_totals_preserving_self(arena, c_idx);
-            sum_bytes = sum_bytes.saturating_add(cb);
-            sum_files = sum_files.saturating_add(cf);
-            let cat_key = arena[c_idx].category as u8;
-            *cat_bytes.entry(cat_key).or_insert(0) += cb;
-        }
-        arena[idx].size_bytes = sum_bytes;
-        arena[idx].file_count = sum_files;
-        if let Some((&best_key, _)) = cat_bytes.iter().max_by_key(|(_, v)| *v) {
-            arena[idx].category = match best_key {
-                0 => FileCategory::Video,
-                1 => FileCategory::Games,
-                2 => FileCategory::Archives,
-                3 => FileCategory::Images,
-                4 => FileCategory::Audio,
-                5 => FileCategory::Documents,
-                6 => FileCategory::Code,
-                7 => FileCategory::Executables,
-                8 => FileCategory::System,
-                _ => FileCategory::Other,
-            };
-        }
-        (sum_bytes, sum_files)
-    }
-
-    let _ = compute_totals; // keep helper clean or unused warning free
-    let (total_bytes, _) = compute_totals_preserving_self(&mut arena, 0);
-
+    let mut next_id = 0usize;
     let mut id_map = HashMap::new();
-    let root_export = export_tree(&arena, 0, 0, 5, 80, &mut id_map);
+    let root_export = assign_ids_and_export(raw_root, &mut next_id, &mut id_map);
 
-    // Build flat top-folders list sorted descending by size for quick inspection
-    let mut folder_indices: Vec<usize> = arena
-        .iter()
-        .enumerate()
-        .skip(1)
-        .filter(|(_, n)| n.is_dir && n.size_bytes > 0)
-        .map(|(i, _)| i)
-        .collect();
-    folder_indices.sort_by(|a, b| arena[*b].size_bytes.cmp(&arena[*a].size_bytes));
-    folder_indices.truncate(50);
-
-    let top_folders: Vec<DiskNode> = folder_indices
-        .into_iter()
-        .map(|i| {
-            let n = &arena[i];
-            let nid = format!("n{i}");
-            let p_str = n.path.to_string_lossy().to_string();
-            id_map.insert(nid.clone(), p_str.clone());
-            DiskNode {
-                id: nid,
-                name: n.name.clone(),
-                path: p_str,
-                is_dir: true,
-                size_bytes: n.size_bytes,
-                file_count: n.file_count,
-                category: n.category,
-                risk: classify_path(&n.path),
-                children: Vec::new(),
-            }
-        })
-        .collect();
+    let mut top_folders = Vec::new();
+    collect_top_folders(&root_export, &mut top_folders);
+    top_folders.sort_unstable_by_key(|a| std::cmp::Reverse(a.size_bytes));
+    top_folders.truncate(50);
 
     plan_store.register_disk_scan_nodes(scan_id.clone(), id_map);
+
+    let total_files = counters.files.load(Ordering::Relaxed);
+    let total_dirs = counters.dirs.load(Ordering::Relaxed);
+    let skipped_perm = counters.skipped_perm.load(Ordering::Relaxed);
+    let skipped_reparse = counters.skipped_reparse.load(Ordering::Relaxed);
 
     let _ = app.emit(
         "disk-scan-progress",
         DiskScanProgress {
             scan_id: scan_id.clone(),
-            scanned_files,
-            scanned_dirs,
-            scanned_bytes: total_bytes,
+            scanned_files: total_files,
+            scanned_dirs: total_dirs,
+            scanned_bytes: root_export.size_bytes,
             current_path: root_path_str.to_string(),
             done: true,
             cancelled: was_cancelled,
@@ -484,10 +601,10 @@ pub fn scan_disk(
     Ok(DiskScanResult {
         scan_id,
         root_path: root_path_str.to_string(),
-        total_bytes,
-        total_files: scanned_files,
-        total_dirs: scanned_dirs,
-        skipped_permission,
+        total_bytes: root_export.size_bytes,
+        total_files,
+        total_dirs,
+        skipped_permission: skipped_perm,
         skipped_reparse_points: skipped_reparse,
         elapsed_ms: started.elapsed().as_millis() as u64,
         root: root_export,
@@ -511,10 +628,10 @@ pub fn trash_scanned_node(
         return Err("Links simbólicos e junctions não podem ser removidos por segurança.".into());
     }
     if let Some(reason) = denylist::is_protected_path(&path) {
-        return Err(format!("Bloqueado pela denylist: {reason}"));
+        return Err(format!("Bloqueado pela lista de proteção: {reason}"));
     }
     if classify_path(&path) == RiskLevel::Critical {
-        return Err("Itens críticos (🔴) são protegidos e não podem ser removidos.".into());
+        return Err("Itens críticos são protegidos e não podem ser removidos.".into());
     }
 
     match trash::delete(&path) {
@@ -536,7 +653,9 @@ pub fn trash_scanned_node(
             ))
         }
         Err(e) => {
-            let msg = format!("Não foi possível enviar para a Lixeira (arquivo em uso ou sem permissão): {e}");
+            let msg = format!(
+                "Não foi possível enviar para a Lixeira (arquivo em uso ou sem permissão): {e}"
+            );
             record_audit(
                 "disk_analyzer",
                 "move_to_trash",

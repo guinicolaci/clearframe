@@ -166,7 +166,7 @@ const CATALOG: &[AppCatalogEntry] = &[
         category: "xbox",
         risk: RiskLevel::Caution,
         description: "Aplicativo principal do Xbox para PC e Game Pass.",
-        warning: Some("AVISO GAMER: Não remova se você usa Game Pass, jogos da Microsoft Store, controle Xbox ou grupo (Party) com amigos — jogos da Store podem parar de funcionar."),
+        warning: Some("Aviso para quem joga: não remova se você usa Game Pass, jogos da Microsoft Store, controle Xbox ou grupo (Party) com amigos — jogos da Store podem parar de funcionar."),
     },
     AppCatalogEntry {
         id: "xbox_gamebar",
@@ -177,7 +177,7 @@ const CATALOG: &[AppCatalogEntry] = &[
         category: "xbox",
         risk: RiskLevel::Caution,
         description: "Overlay Win+G para gravação, áudio e chat Xbox.",
-        warning: Some("AVISO GAMER: Alguns jogos da Microsoft Store, controles Xbox e CPUs Ryzen X3D (parking de cores) dependem da Game Bar."),
+        warning: Some("Aviso para quem joga: alguns jogos da Microsoft Store, controles Xbox e CPUs Ryzen X3D (parking de cores) dependem da Game Bar."),
     },
     AppCatalogEntry {
         id: "feedback_hub",
@@ -321,14 +321,15 @@ pub fn list_removable_apps() -> Vec<RemovableApp> {
 pub fn remove_native_app(
     app_id: &str,
     do_restore_point: bool,
+    force: bool,
 ) -> Result<DebloatActionResult, String> {
     let entry = CATALOG
         .iter()
         .find(|e| e.id == app_id)
         .ok_or_else(|| format!("App '{app_id}' não existe no catálogo validado."))?;
 
-    // Mandatory OneDrive shell-folder redirect guard
-    if entry.id == "onedrive" {
+    // OneDrive shell-folder redirect guard (can be explicitly overridden with `force = true`)
+    if entry.id == "onedrive" && !force {
         let od = check_onedrive_status();
         if od.is_blocked {
             return Err(od.guidance);
