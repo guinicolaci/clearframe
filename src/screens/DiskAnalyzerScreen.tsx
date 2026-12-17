@@ -150,6 +150,61 @@ interface FlatTreeRow {
   hasChildren: boolean;
 }
 
+function findNodeById(root: DiskNode, targetId: string): DiskNode | null {
+  if (root.id === targetId) return root;
+  for (const child of root.children) {
+    const found = findNodeById(child, targetId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Instantly removes a trashed node and updates every ancestor's size & file count without rescanning. */
+function pruneNodeFromTree(
+  node: DiskNode,
+  targetId: string
+): { node: DiskNode | null; removedBytes: number; removedFiles: number } {
+  if (node.id === targetId) {
+    return { node: null, removedBytes: node.sizeBytes, removedFiles: node.fileCount };
+  }
+  if (!node.children || node.children.length === 0) {
+    return { node, removedBytes: 0, removedFiles: 0 };
+  }
+
+  let removedBytes = 0;
+  let removedFiles = 0;
+  let changed = false;
+  const nextChildren: DiskNode[] = [];
+
+  for (const child of node.children) {
+    const res = pruneNodeFromTree(child, targetId);
+    if (res.removedBytes > 0 || res.node === null) {
+      changed = true;
+      removedBytes += res.removedBytes;
+      removedFiles += res.removedFiles;
+    }
+    if (res.node !== null) {
+      nextChildren.push(res.node);
+    }
+  }
+
+  if (!changed) {
+    return { node, removedBytes: 0, removedFiles: 0 };
+  }
+
+  nextChildren.sort((a, b) => b.sizeBytes - a.sizeBytes);
+  return {
+    node: {
+      ...node,
+      sizeBytes: Math.max(0, node.sizeBytes - removedBytes),
+      fileCount: Math.max(0, node.fileCount - removedFiles),
+      children: nextChildren,
+    },
+    removedBytes,
+    removedFiles,
+  };
+}
+
 function findAncestorPath(root: DiskNode, targetId: string): string[] | null {
   if (root.id === targetId) return [root.id];
   for (const child of root.children) {
@@ -470,8 +525,32 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
     if (!confirmed) return;
     try {
       const res = await api.trashScannedItem(result.scanId, node.id);
-      setActionMsg(res.message);
+      setActionMsg(`${res.message} (${formatBytes(node.sizeBytes)} removidos do mapa).`);
       setExplainAnswer(null);
+      setHoveredNode(null);
+
+      // Instantly prune the deleted item from the treemap and right-hand tree
+      const pruned = pruneNodeFromTree(result.root, node.id);
+      if (pruned.node) {
+        const updatedRoot = pruned.node;
+        setResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                root: updatedRoot,
+                totalBytes: updatedRoot.sizeBytes,
+                totalFiles: Math.max(0, prev.totalFiles - pruned.removedFiles),
+              }
+            : prev
+        );
+        setZoomStack((prev) => {
+          const rebuilt = prev
+            .map((z) => findNodeById(updatedRoot, z.id))
+            .filter((z): z is DiskNode => z !== null);
+          return rebuilt.length > 0 ? rebuilt : [updatedRoot];
+        });
+        setSelectedNode(null);
+      }
     } catch (e) {
       setError(String(e));
     }
@@ -500,7 +579,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] pb-3.5">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-100">Mapa de Disco</h1>
           <p className="text-xs text-zinc-400">
@@ -509,50 +588,59 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(overview?.disks ?? []).map((d) => (
-            <button
-              key={d.mountPoint}
-              type="button"
-              onClick={() => handleStartScan(d.mountPoint)}
-              disabled={scanning}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition ${
-                targetPath.toUpperCase() === d.mountPoint.toUpperCase()
-                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-                  : "border-white/[0.08] bg-[#111115] text-zinc-300 hover:bg-zinc-800"
-              }`}
-            >
-              <HardDrive className="h-3.5 w-3.5" />
-              {d.mountPoint}
-            </button>
-          ))}
-          <input
-            type="text"
-            value={targetPath}
-            onChange={(e) => setTargetPath(e.target.value)}
-            placeholder="C:\ ou pasta específica"
-            className="w-52 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
-          />
-          {!scanning ? (
-            <button
-              type="button"
-              onClick={() => handleStartScan()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
-            >
-              <Search className="h-3.5 w-3.5" />
-              Analisar
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
-            >
-              <Square className="h-3 w-3 fill-current" />
-              Cancelar
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => api.openRecycleBin()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+        >
+          <Trash2 className="h-3.5 w-3.5 text-zinc-400" />
+          Abrir lixeira
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {(overview?.disks ?? []).map((d) => (
+          <button
+            key={d.mountPoint}
+            type="button"
+            onClick={() => handleStartScan(d.mountPoint)}
+            disabled={scanning}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition ${
+              targetPath.toUpperCase() === d.mountPoint.toUpperCase()
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                : "border-white/[0.08] bg-[#111115] text-zinc-300 hover:bg-zinc-800"
+            }`}
+          >
+            <HardDrive className="h-3.5 w-3.5" />
+            {d.mountPoint}
+          </button>
+        ))}
+        <input
+          type="text"
+          value={targetPath}
+          onChange={(e) => setTargetPath(e.target.value)}
+          placeholder="C:\ ou pasta específica"
+          className="w-56 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+        />
+        {!scanning ? (
+          <button
+            type="button"
+            onClick={() => handleStartScan()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
+          >
+            <Search className="h-3.5 w-3.5" />
+            Analisar
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
+          >
+            <Square className="h-3 w-3 fill-current" />
+            Cancelar
+          </button>
+        )}
       </div>
 
       {scanning && (

@@ -118,6 +118,15 @@ pub fn relaunch_as_admin(app: AppHandle, reason: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn open_recycle_bin() -> Result<(), String> {
+    hidden_command("explorer.exe")
+        .arg("shell:RecycleBinFolder")
+        .spawn()
+        .map_err(|e| format!("Falha ao abrir a Lixeira do Windows: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn open_windows_apps_settings() -> Result<(), String> {
     hidden_command("cmd")
         .args(["/C", "start", "", "ms-settings:appsfeatures"])

@@ -24,6 +24,7 @@ pub fn run() {
             commands::get_live_metrics,
             commands::relaunch_as_admin,
             commands::open_in_explorer,
+            commands::open_recycle_bin,
             commands::open_windows_apps_settings,
             commands::launch_program_uninstaller,
             commands::open_allowed_url,

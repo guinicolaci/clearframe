@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Loader2,
   FolderOpen,
+  Trash2,
 } from "lucide-react";
 import { api } from "../lib/tauri";
 import { formatBytes } from "../lib/format";
@@ -134,19 +135,29 @@ export function CleanupScreen() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleScan(includeDev)}
-          disabled={scanning}
-          className="inline-flex items-center gap-2 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50"
-        >
-          {scanning ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Eraser className="h-3.5 w-3.5" />
-          )}
-          {scanning ? "Analisando..." : "Analisar arquivos"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => api.openRecycleBin()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+          >
+            <Trash2 className="h-3.5 w-3.5 text-zinc-400" />
+            Abrir lixeira
+          </button>
+          <button
+            type="button"
+            onClick={() => handleScan(includeDev)}
+            disabled={scanning}
+            className="inline-flex items-center gap-2 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50"
+          >
+            {scanning ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Eraser className="h-3.5 w-3.5" />
+            )}
+            {scanning ? "Analisando..." : "Analisar arquivos"}
+          </button>
+        </div>
       </div>
 
       {/* Category Tabs + Dev Toggle */}

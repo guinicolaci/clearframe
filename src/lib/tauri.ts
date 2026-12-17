@@ -32,6 +32,7 @@ export const api = {
   getLiveMetrics: () => invoke<LiveMetrics>("get_live_metrics"),
   relaunchAsAdmin: (reason: string) => invoke<void>("relaunch_as_admin", { reason }),
   openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
+  openRecycleBin: () => invoke<void>("open_recycle_bin"),
   openWindowsAppsSettings: () => invoke<void>("open_windows_apps_settings"),
   launchProgramUninstaller: (programId: string) =>
     invoke<{ success: boolean; message: string; command: string }>("launch_program_uninstaller", {
