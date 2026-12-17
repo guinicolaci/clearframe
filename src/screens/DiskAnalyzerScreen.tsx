@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { hierarchy, treemap, treemapSquarify, type HierarchyRectangularNode } from "d3-hierarchy";
 import {
@@ -235,6 +236,7 @@ interface DiskAnalyzerScreenProps {
 }
 
 export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
+  const { t } = useTranslation();
   const { setTaskRunning } = useActivity();
   const { data: overview } = useQuery({
     queryKey: ["system-overview"],
@@ -581,11 +583,8 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
     <div className="flex h-full flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] pb-3.5">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">Mapa de Disco</h1>
-          <p className="text-xs text-zinc-400">
-            Subpastas e arquivos proporcionais ao tamanho. Duplo clique em qualquer bloco para dar
-            zoom na pasta.
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">{t("disk.title")}</h1>
+          <p className="text-xs text-zinc-400">{t("disk.subtitle")}</p>
         </div>
 
         <button
@@ -594,7 +593,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
         >
           <Trash2 className="h-3.5 w-3.5 text-zinc-400" />
-          Abrir lixeira
+          {t("disk.openTrash")}
         </button>
       </div>
 
@@ -619,7 +618,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
           type="text"
           value={targetPath}
           onChange={(e) => setTargetPath(e.target.value)}
-          placeholder="C:\ ou pasta específica"
+          placeholder={t("disk.placeholder")}
           className="w-56 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
         />
         {!scanning ? (
@@ -629,7 +628,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
             className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
           >
             <Search className="h-3.5 w-3.5" />
-            Analisar
+            {t("disk.analyze")}
           </button>
         ) : (
           <button
@@ -638,7 +637,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
             className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
           >
             <Square className="h-3 w-3 fill-current" />
-            Cancelar
+            {t("disk.cancel")}
           </button>
         )}
       </div>
@@ -723,7 +722,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
                       className="inline-block h-2 w-2 rounded-xs"
                       style={{ backgroundColor: cfg.fill }}
                     />
-                    {cfg.label}
+                    {t(`disk.cats.${key}`, { defaultValue: cfg.label })}
                   </span>
                 ))}
             </div>
@@ -792,9 +791,9 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
             {/* RIGHT: Virtualized Folder Tree */}
             <div className="flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#111115] lg:col-span-5">
               <div className="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2.5 text-xs font-medium text-zinc-300">
-                <span>Pastas por tamanho</span>
+                <span>{t("disk.foldersBySize")}</span>
                 <span className="font-mono text-[11px] text-zinc-500">
-                  {flatRows.length} itens
+                  {flatRows.length} {t("disk.items")}
                 </span>
               </div>
               <div ref={listParentRef} className="flex-1 overflow-y-auto">
@@ -906,7 +905,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-2.5 py-1.5 text-zinc-200 hover:bg-zinc-800"
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
-                  Explorer
+                  {t("disk.explorer")}
                 </button>
                 <button
                   type="button"
@@ -918,7 +917,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )}
-                  {copied ? "Copiado" : "Copiar caminho"}
+                  {copied ? t("disk.copied") : t("disk.copyPath")}
                 </button>
                 <button
                   type="button"
@@ -926,7 +925,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 font-medium text-zinc-100 hover:bg-white/[0.1]"
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
-                  Posso apagar isso?
+                  {t("disk.canIDelete")}
                 </button>
                 {selectedNode.risk !== "critical" && (
                   <button
@@ -935,7 +934,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/20"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Enviar para Lixeira
+                    {t("disk.moveToTrash")}
                   </button>
                 )}
               </div>
@@ -946,12 +945,8 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
         !scanning && (
           <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.1] bg-[#111115]/50 px-6 py-16 text-center">
             <HardDrive className="h-8 w-8 text-zinc-500" />
-            <h3 className="mt-3 text-sm font-semibold text-zinc-200">
-              Escolha um disco ou pasta para mapear
-            </h3>
-            <p className="mt-1 max-w-md text-xs text-zinc-500">
-              Calcula o tamanho de todas as pastas em paralelo usando a API nativa do Windows.
-            </p>
+            <h3 className="mt-3 text-sm font-semibold text-zinc-200">{t("disk.emptyTitle")}</h3>
+            <p className="mt-1 max-w-md text-xs text-zinc-500">{t("disk.emptyDesc")}</p>
           </div>
         )
       )}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Cpu,
   HardDrive,
@@ -32,6 +33,7 @@ interface DashboardScreenProps {
 }
 
 export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
+  const { t } = useTranslation();
   const { data, isFetching, refetch, error } = useQuery({
     queryKey: ["system-overview"],
     queryFn: api.getSystemOverview,
@@ -107,14 +109,16 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.06] pb-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-zinc-100">Visão Geral</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
+              {t("dashboard.title")}
+            </h1>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] text-zinc-400">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Tempo real
+              {t("dashboard.realtime")}
             </span>
           </div>
           <p className="mt-1 text-xs text-zinc-400">
-            {data ? `${data.hostname} · ${data.osVersion}` : "Carregando informações do sistema..."}
+            {data ? `${data.hostname} · ${data.osVersion}` : t("dashboard.loading")}
           </p>
         </div>
 
@@ -126,7 +130,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/15"
             >
               <Shield className="h-3.5 w-3.5" />
-              Reiniciar como Admin
+              {t("dashboard.relaunchAdmin")}
             </button>
           )}
           <button
@@ -135,7 +139,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white/[0.1]"
           >
             <MemoryStick className="h-3.5 w-3.5 text-emerald-400" />
-            Liberar RAM
+            {t("dashboard.freeRam")}
           </button>
           <button
             type="button"
@@ -167,14 +171,14 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
           <div className="flex items-center justify-between text-xs text-zinc-400">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Cpu className="h-3.5 w-3.5 text-zinc-400" />
-              Processador
+              {t("dashboard.cpu")}
             </span>
             <span className="font-mono text-sm font-semibold text-zinc-100 tabular-nums">
               {cpuPct.toFixed(0)}%
             </span>
           </div>
           <div className="mt-2 truncate text-xs font-medium text-zinc-200" title={data?.cpuName}>
-            {data?.cpuName ?? "Carregando..."}
+            {data?.cpuName ?? "—"}
           </div>
           <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
             <div
@@ -183,8 +187,8 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
             />
           </div>
           <p className="mt-2 text-[11px] text-zinc-500">
-            {data ? `${data.cpuCores} threads` : ""}
-            {liveQ.data ? ` · ${liveQ.data.processCount} processos` : ""}
+            {data ? `${data.cpuCores} ${t("dashboard.threads")}` : ""}
+            {liveQ.data ? ` · ${liveQ.data.processCount} ${t("dashboard.processes")}` : ""}
           </p>
         </div>
 
@@ -192,14 +196,14 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
           <div className="flex items-center justify-between text-xs text-zinc-400">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <MemoryStick className="h-3.5 w-3.5 text-zinc-400" />
-              Memória RAM
+              {t("dashboard.ram")}
             </span>
             <span className="font-mono text-sm font-semibold text-zinc-100 tabular-nums">
               {formatPercent(ramPct, 0)}
             </span>
           </div>
           <div className="mt-2 font-mono text-xs font-medium text-zinc-200 tabular-nums">
-            {ramTotal > 0 ? `${formatBytes(ramUsed)} / ${formatBytes(ramTotal)}` : "Carregando..."}
+            {ramTotal > 0 ? `${formatBytes(ramUsed)} / ${formatBytes(ramTotal)}` : "—"}
           </div>
           <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
             <div
@@ -213,11 +217,11 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
             {ramTotal > 0 && ramTotal <= 8.5 * 1024 * 1024 * 1024 ? (
               <span className="inline-flex items-center gap-1 text-amber-300">
                 <AlertTriangle className="h-3 w-3" />
-                RAM limitada (≤ 8 GB)
+                {t("dashboard.lowRam")}
               </span>
             ) : (
               <span className="text-zinc-500">
-                Livre: {formatBytes(Math.max(0, ramTotal - ramUsed))}
+                {t("dashboard.free")}: {formatBytes(Math.max(0, ramTotal - ramUsed))}
               </span>
             )}
             <button
@@ -225,7 +229,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
               onClick={handleOpenFreeRam}
               className="text-emerald-400 hover:text-emerald-300"
             >
-              Escolher apps →
+              {t("dashboard.chooseApps")}
             </button>
           </div>
         </div>
@@ -234,7 +238,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
           <div className="flex items-center justify-between text-xs text-zinc-400">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Eraser className="h-3.5 w-3.5 text-zinc-400" />
-              Caches temporários
+              {t("dashboard.caches")}
             </span>
             <span
               className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
@@ -243,21 +247,19 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                   : "bg-zinc-800 text-zinc-400"
               }`}
             >
-              {data?.isAdmin ? "Admin" : "Usuário"}
+              {data?.isAdmin ? t("app.adminBadge") : t("app.userBadge")}
             </span>
           </div>
           <div className="mt-2 font-mono text-lg font-semibold text-zinc-100 tabular-nums">
             {data ? formatBytes(data.reclaimableEstimateBytes) : "—"}
           </div>
-          <p className="mt-1 text-[11px] text-zinc-500">
-            Estimativa em temporários, shaders e crash dumps.
-          </p>
+          <p className="mt-1 text-[11px] text-zinc-500">{t("dashboard.cachesHint")}</p>
           <button
             type="button"
             onClick={() => onNavigate("cleanup")}
             className="mt-2.5 text-xs font-medium text-emerald-400 hover:text-emerald-300"
           >
-            Revisar limpeza →
+            {t("dashboard.reviewCleanup")}
           </button>
         </div>
       </div>
@@ -266,10 +268,8 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
       <div className="rounded-xl border border-white/[0.07] bg-[#111115] p-5">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">Armazenamento</h2>
-            <p className="text-xs text-zinc-500">
-              Unidades locais detectadas e espaço disponível.
-            </p>
+            <h2 className="text-sm font-semibold text-zinc-100">{t("dashboard.storage")}</h2>
+            <p className="text-xs text-zinc-500">{t("dashboard.storageSubtitle")}</p>
           </div>
           <button
             type="button"
@@ -277,7 +277,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.08]"
           >
             <HardDrive className="h-3.5 w-3.5 text-zinc-400" />
-            Abrir Mapa de Disco
+            {t("dashboard.openDiskMap")}
           </button>
         </div>
 
@@ -307,7 +307,8 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                     )}
                   </div>
                   <span className="font-mono text-xs text-zinc-300 tabular-nums">
-                    {formatBytes(disk.availableBytes)} livres ({disk.freePercent.toFixed(1)}%)
+                    {formatBytes(disk.availableBytes)} {t("dashboard.freeLabel")} (
+                    {disk.freePercent.toFixed(1)}%)
                   </span>
                 </div>
                 <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
@@ -321,7 +322,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                     {formatBytes(disk.usedBytes)} / {formatBytes(disk.totalBytes)} ({disk.fileSystem}
                     )
                   </span>
-                  {lowSpace && <span className="text-amber-300">Abaixo de 15% livres</span>}
+                  {lowSpace && <span className="text-amber-300">{t("dashboard.lowDisk")}</span>}
                 </div>
               </div>
             );
@@ -338,11 +339,9 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
             <Eraser className="h-4 w-4 text-zinc-400" />
-            Limpeza de Caches
+            {t("dashboard.shortcutCleanupTitle")}
           </div>
-          <p className="mt-1.5 text-xs text-zinc-500">
-            Temporários, shaders DirectX/NVIDIA/AMD, logs de launchers e instaladores antigos.
-          </p>
+          <p className="mt-1.5 text-xs text-zinc-500">{t("dashboard.shortcutCleanupDesc")}</p>
         </button>
 
         <button
@@ -352,11 +351,9 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
             <HardDrive className="h-4 w-4 text-zinc-400" />
-            Mapa de Disco
+            {t("dashboard.shortcutDiskTitle")}
           </div>
-          <p className="mt-1.5 text-xs text-zinc-500">
-            Visualize o tamanho real de todas as pastas em blocos proporcionais.
-          </p>
+          <p className="mt-1.5 text-xs text-zinc-500">{t("dashboard.shortcutDiskDesc")}</p>
         </button>
 
         <button
@@ -366,11 +363,9 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
             <Stethoscope className="h-4 w-4 text-zinc-400" />
-            Diagnóstico
+            {t("dashboard.shortcutDiagTitle")}
           </div>
-          <p className="mt-1.5 text-xs text-zinc-500">
-            Gargalos de disco/RAM/temperatura, TRIM em SSD, bateria e sfc/DISM.
-          </p>
+          <p className="mt-1.5 text-xs text-zinc-500">{t("dashboard.shortcutDiagDesc")}</p>
         </button>
       </div>
 
@@ -381,12 +376,10 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
             <div className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-100">
-                  Liberar RAM — escolha o que fechar
+                  {t("dashboard.ramModalTitle")}
                 </h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Cada processo mostra o nível de segurança e a origem (Windows, navegador,
-                  periférico ou app de terceiros). Processos críticos do sistema e anti-cheats são
-                  ocultados e bloqueados.
+                  {t("dashboard.ramModalDesc")}
                 </p>
               </div>
               <button
@@ -409,7 +402,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                       : "text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
-                  Todos ({ramPlan.processes.length})
+                  {t("dashboard.ramAll")} ({ramPlan.processes.length})
                 </button>
                 <button
                   type="button"
@@ -421,12 +414,12 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                   }`}
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  Apenas Seguros (
+                  {t("dashboard.ramSafeOnly")} (
                   {ramPlan.processes.filter((p) => p.risk === "safe").length})
                 </button>
               </div>
               <span className="text-[11px] text-zinc-500">
-                Nada é marcado automaticamente
+                {t("dashboard.ramNoneAuto")}
               </span>
             </div>
 
@@ -475,7 +468,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                                     : "bg-zinc-800/90 text-zinc-300"
                                 }`}
                               >
-                                Origem: {p.sourceLabel}
+                                {t("dashboard.ramOrigin")}: {p.sourceLabel}
                               </span>
                             </div>
                             <div className="mt-1 text-[11px] text-zinc-400">{p.explanation}</div>
@@ -499,7 +492,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
             </div>
             <div className="flex items-center justify-between border-t border-zinc-800 bg-zinc-950/60 px-5 py-3.5 text-xs">
               <span className="text-zinc-400">
-                Selecionados: {selectedPids.size} ({formatBytes(selectedRamBytes)})
+                {t("dashboard.ramSelected")}: {selectedPids.size} ({formatBytes(selectedRamBytes)})
               </span>
               <div className="flex gap-2">
                 <button
@@ -507,7 +500,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                   onClick={() => setRamPlan(null)}
                   className="rounded-lg border border-zinc-700 px-3.5 py-2 text-zinc-200 hover:bg-zinc-800"
                 >
-                  Cancelar
+                  {t("dashboard.ramCancel")}
                 </button>
                 <button
                   type="button"
@@ -515,7 +508,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                   onClick={handleConfirmFreeRam}
                   className="rounded-lg bg-zinc-100 px-4 py-2 font-semibold text-zinc-950 hover:bg-white disabled:opacity-40"
                 >
-                  {closingRam ? "Encerrando..." : "Fechar selecionados"}
+                  {closingRam ? t("dashboard.ramClosing") : t("dashboard.ramCloseSelected")}
                 </button>
               </div>
             </div>

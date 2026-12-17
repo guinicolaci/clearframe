@@ -1,7 +1,7 @@
 [package]
 name = "clearframe"
 version = "0.1.0"
-description = "Limpador e otimizador transparente, open source e seguro para Windows com foco gamer"
+description = "Fast, transparent, offline Windows maintenance and disk-analysis utility"
 authors = ["Guilherme Nicolaci"]
 license = "MIT"
 edition = "2024"

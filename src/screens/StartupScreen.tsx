@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Rocket,
   Cpu,
@@ -20,6 +21,7 @@ import { CommandPreview } from "../components/CommandPreview";
 type SubTab = "startup" | "processes" | "programs";
 
 export function StartupScreen() {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<SubTab>("startup");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,12 +80,9 @@ export function StartupScreen() {
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.06] pb-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
-            Inicialização e Processos
+            {t("startup.title")}
           </h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Gerencie programas que iniciam com o Windows, processos em execução e softwares
-            instalados. Anti-cheats permanecem protegidos.
-          </p>
+          <p className="mt-1 text-xs text-zinc-400">{t("startup.subtitle")}</p>
         </div>
 
         <button
@@ -96,15 +95,15 @@ export function StartupScreen() {
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Atualizar
+          {t("startup.refresh")}
         </button>
       </div>
 
       <div className="flex items-center gap-1 rounded-lg border border-white/[0.06] bg-[#111115] p-1 w-fit">
         {[
-          { id: "startup" as const, label: "Inicialização", Icon: Rocket },
-          { id: "processes" as const, label: "Processos (RAM / CPU)", Icon: Cpu },
-          { id: "programs" as const, label: "Programas Instalados", Icon: Package },
+          { id: "startup" as const, label: t("startup.tabStartup"), Icon: Rocket },
+          { id: "processes" as const, label: t("startup.tabProcesses"), Icon: Cpu },
+          { id: "programs" as const, label: t("startup.tabPrograms"), Icon: Package },
         ].map(({ id, label, Icon }) => (
           <button
             key={id}

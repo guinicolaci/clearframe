@@ -5,11 +5,11 @@ import { en } from "./en";
 
 i18n.use(initReactI18next).init({
   resources: {
-    "pt-BR": { translation: ptBR },
     en: { translation: en },
+    "pt-BR": { translation: ptBR },
   },
-  lng: "pt-BR",
-  fallbackLng: "pt-BR",
+  lng: "en",
+  fallbackLng: "en",
   interpolation: {
     escapeValue: false,
   },

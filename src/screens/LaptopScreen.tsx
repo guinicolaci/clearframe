@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Stethoscope,
   Thermometer,
@@ -24,6 +25,7 @@ interface LaptopScreenProps {
 }
 
 export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
+  const { t } = useTranslation();
   const { setTaskRunning } = useActivity();
   const diagQ = useQuery({
     queryKey: ["laptop-diagnostics"],
@@ -94,12 +96,9 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-100">
             <Stethoscope className="h-5 w-5 text-zinc-400" />
-            Diagnóstico de Hardware
+            {t("diagnostics.title")}
           </h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Diagnóstico de gargalos reais (armazenamento, RAM, temperatura, bateria e integridade do
-            sistema).
-          </p>
+          <p className="mt-1 text-xs text-zinc-400">{t("diagnostics.subtitle")}</p>
         </div>
 
         <button
@@ -108,7 +107,7 @@ export function LaptopScreen({ onNavigate }: LaptopScreenProps) {
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111115] px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${diagQ.isFetching ? "animate-spin" : ""}`} />
-          Reanalisar
+          {t("diagnostics.reanalyze")}
         </button>
       </div>
 

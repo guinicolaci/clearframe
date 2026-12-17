@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { ScrollText, FolderOpen, RefreshCw, RotateCcw, CheckCircle2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { api } from "../lib/tauri";
@@ -6,6 +7,7 @@ import { formatDateTime } from "../lib/format";
 import { RiskBadge } from "../components/RiskBadge";
 
 export function HistoryScreen() {
+  const { t } = useTranslation();
   const [msg, setMsg] = useState<string | null>(null);
 
   const logsQ = useQuery({
@@ -36,11 +38,9 @@ export function HistoryScreen() {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-100">
             <ScrollText className="h-5 w-5 text-zinc-400" />
-            Histórico e Logs
+            {t("history.title")}
           </h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Todas as simulações, limpezas e alterações ficam registradas localmente em JSON Lines.
-          </p>
+          <p className="mt-1 text-xs text-zinc-400">{t("history.subtitle")}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -51,7 +51,7 @@ export function HistoryScreen() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-200 hover:bg-zinc-800"
             >
               <FolderOpen className="h-3.5 w-3.5" />
-              Abrir pasta de logs
+              {t("history.openLogs")}
             </button>
           )}
           <button
@@ -60,7 +60,7 @@ export function HistoryScreen() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Restaurar backups salvos
+            {t("history.restoreBackups")}
           </button>
           <button
             type="button"
@@ -71,7 +71,7 @@ export function HistoryScreen() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-200 hover:bg-zinc-800"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Atualizar
+            {t("history.refresh")}
           </button>
         </div>
       </div>

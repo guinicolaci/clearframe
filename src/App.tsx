@@ -95,11 +95,11 @@ function AppShell() {
         {/* Footer */}
         <div className="space-y-2 border-t border-white/[0.06] px-2 pt-3 text-[11px] text-zinc-500">
           <div className="flex items-center justify-between">
-            <span>Idioma</span>
+            <span>{t("app.language")}</span>
             <button
               type="button"
               onClick={toggleLang}
-              title="Trocar idioma / Switch language"
+              title="Switch language / Trocar idioma"
               className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
             >
               <Languages className="h-3 w-3" />
@@ -107,7 +107,7 @@ function AppShell() {
             </button>
           </div>
           <div className="text-[11px] leading-snug text-zinc-500">
-            feito por{" "}
+            {t("app.madeBy")}{" "}
             <button
               type="button"
               onClick={() => api.openAllowedUrl("https://github.com/guinicolaci/")}

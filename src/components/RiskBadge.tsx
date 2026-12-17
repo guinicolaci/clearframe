@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { RiskLevel } from "../types/clearframe";
 
 interface RiskBadgeProps {
@@ -5,26 +6,24 @@ interface RiskBadgeProps {
   compact?: boolean;
 }
 
-const STYLES: Record<RiskLevel, { label: string; dot: string; classes: string }> = {
+const STYLES: Record<RiskLevel, { dot: string; classes: string }> = {
   safe: {
-    label: "Seguro",
     dot: "bg-emerald-400",
     classes: "bg-emerald-500/[0.08] text-emerald-300 border-emerald-500/20",
   },
   caution: {
-    label: "Atenção",
     dot: "bg-amber-400",
     classes: "bg-amber-500/[0.08] text-amber-300 border-amber-500/20",
   },
   critical: {
-    label: "Protegido",
     dot: "bg-rose-400",
     classes: "bg-rose-500/[0.08] text-rose-300 border-rose-500/20",
   },
 };
 
 export function RiskBadge({ risk, compact = false }: RiskBadgeProps) {
-  const { label, dot, classes } = STYLES[risk];
+  const { t } = useTranslation();
+  const { dot, classes } = STYLES[risk];
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-md border font-medium ${classes} ${
@@ -32,7 +31,7 @@ export function RiskBadge({ risk, compact = false }: RiskBadgeProps) {
       }`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      <span>{label}</span>
+      <span>{t(`risk.${risk}`)}</span>
     </span>
   );
 }

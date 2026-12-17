@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Zap,
   Sparkles,
@@ -69,6 +70,7 @@ const PROFILE_PRESETS: Record<
 };
 
 export function PowerAppearanceScreen() {
+  const { t } = useTranslation();
   const powerQ = useQuery({
     queryKey: ["power-gaming-state"],
     queryFn: api.getPowerAndGamingState,
@@ -182,13 +184,8 @@ export function PowerAppearanceScreen() {
   return (
     <div className="space-y-6">
       <div className="border-b border-white/[0.06] pb-4">
-        <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
-          Energia e Aparência do Windows
-        </h1>
-        <p className="mt-1 text-xs text-zinc-400">
-          Planos de energia, Modo de Jogo / HAGS e efeitos visuais com backup automático e
-          restauração.
-        </p>
+        <h1 className="text-xl font-semibold tracking-tight text-zinc-100">{t("power.title")}</h1>
+        <p className="mt-1 text-xs text-zinc-400">{t("power.subtitle")}</p>
       </div>
 
       {feedback && (
