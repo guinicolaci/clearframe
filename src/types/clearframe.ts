@@ -191,6 +191,8 @@ export interface ProcessItem {
   pid: number;
   name: string;
   exePath: string;
+  sourceLabel: string;
+  isWindowsComponent: boolean;
   memoryBytes: number;
   cpuPercent: number;
   category: "system" | "anticheat" | "launcher" | "overlay" | "browser" | "rgb_peripheral" | "app";

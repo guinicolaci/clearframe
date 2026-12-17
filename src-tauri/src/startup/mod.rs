@@ -49,6 +49,8 @@ pub struct ProcessItem {
     pub pid: u32,
     pub name: String,
     pub exe_path: String,
+    pub source_label: String,
+    pub is_windows_component: bool,
     pub memory_bytes: u64,
     pub cpu_percent: f32,
     pub category: String,
@@ -362,8 +364,20 @@ pub fn toggle_startup_item(id: &str, enable: bool) -> Result<(bool, String, Stri
     }
 }
 
-fn classify_process(name: &str) -> (&'static str, RiskLevel, bool, bool, &'static str) {
+fn classify_process(
+    name: &str,
+    exe_path: &str,
+) -> (
+    &'static str,
+    &'static str,
+    bool,
+    RiskLevel,
+    bool,
+    bool,
+    &'static str,
+) {
     let l = name.to_ascii_lowercase();
+    let p = exe_path.to_ascii_lowercase().replace('/', "\\");
 
     if l.contains("vgc")
         || l.contains("vgtray")
@@ -375,12 +389,18 @@ fn classify_process(name: &str) -> (&'static str, RiskLevel, bool, bool, &'stati
     {
         return (
             "anticheat",
+            "Anti-Cheat",
+            false,
             RiskLevel::Critical,
             false,
             true,
             "Anti-cheat ativo. Nunca encerrado pelo Clearframe.",
         );
     }
+
+    let is_in_windows_dir = p.starts_with("c:\\windows\\")
+        || p.contains("\\windowsapps\\")
+        || p.contains("\\microsoft\\windows\\");
 
     if is_protected_process_or_service(&l)
         || l.contains("runtimebroker")
@@ -394,62 +414,113 @@ fn classify_process(name: &str) -> (&'static str, RiskLevel, bool, bool, &'stati
         || l.contains("nvdisplay")
         || l.contains("amdrsserv")
         || l.contains("webview2")
+        || p.contains("\\windows\\system32\\")
+        || p.contains("\\windows\\syswow64\\")
     {
         return (
             "system",
+            "Windows (Sistema)",
+            true,
             RiskLevel::Critical,
             false,
             false,
-            "Processo do sistema operacional ou driver essencial.",
+            "Processo essencial do Windows ou driver de vídeo/áudio. Não pode ser fechado.",
         );
     }
 
-    if l.contains("chrome") || l.contains("msedge") || l.contains("firefox") || l.contains("opera") || l.contains("brave") {
+    // If exe path is empty, Windows hid it because it's a protected/elevated service
+    if p.is_empty() {
+        return (
+            "system",
+            "Windows / Elevado",
+            true,
+            RiskLevel::Critical,
+            false,
+            false,
+            "Processo protegido ou elevado do sistema. Bloqueado por segurança.",
+        );
+    }
+
+    if l.contains("msedge") {
         return (
             "browser",
+            "Microsoft (Navegador)",
+            true,
+            RiskLevel::Safe,
+            true,
+            false,
+            "Navegador Edge. Seguro fechar — apenas verifique se não há abas importantes sem salvar.",
+        );
+    }
+
+    if l.contains("chrome") || l.contains("firefox") || l.contains("opera") || l.contains("brave") {
+        return (
+            "browser",
+            "Navegador",
+            false,
+            RiskLevel::Safe,
+            true,
+            false,
+            "Navegador web. Seguro fechar para liberar RAM — salve formulários/abas abertas antes.",
+        );
+    }
+
+    if l.contains("onedrive") || l.contains("teams") || l.contains("phoneexperiencehost") || l.contains("widgets") || l.contains("copilot") || is_in_windows_dir {
+        return (
+            "app",
+            "Windows / Microsoft",
+            true,
             RiskLevel::Caution,
             true,
             false,
-            "Navegador web — costuma ser um dos maiores consumidores de RAM durante jogos.",
+            "Componente/app da Microsoft em segundo plano. Pode ser fechado, mas sincronização ou recursos do app pausam até reabrir.",
         );
     }
 
     if l.contains("discord") || l.contains("overwolf") || l.contains("obs") || l.contains("medal") || l.contains("nvidia share") {
         return (
             "overlay",
+            "Overlay / Comunicação",
+            false,
             RiskLevel::Caution,
             true,
             false,
-            "Overlay, gravação ou comunicação em segundo plano.",
+            "App de voz, overlay ou gravação. Fechar encerra chamadas ou gravações ativas.",
         );
     }
 
     if l.contains("icue") || l.contains("lghub") || l.contains("razer") || l.contains("synapse") || l.contains("armourycrate") || l.contains("steelseries") {
         return (
             "rgb_peripheral",
+            "Periférico / Driver",
+            false,
             RiskLevel::Caution,
             true,
             false,
-            "Software de periférico/RGB em segundo plano.",
+            "Software de periférico/RGB. Fechar economiza RAM, mas macros via software e perfis RGB podem pausar.",
         );
     }
 
     if l.contains("steam") || l.contains("epicgameslauncher") || l.contains("riotclient") || l.contains("battle.net") || l.contains("eadesktop") || l.contains("upc.exe") {
         return (
             "launcher",
+            "Launcher de Jogos",
+            false,
             RiskLevel::Caution,
             true,
             false,
-            "Launcher de jogos (feche apenas os que você não vai usar nesta sessão).",
+            "Launcher de jogos. Feche apenas os launchers que você não vai usar agora.",
         );
     }
 
     (
         "app",
+        "App de Terceiros",
+        false,
         RiskLevel::Safe,
         true,
         false,
-        "Aplicativo de usuário rodando em segundo plano.",
+        "Aplicativo instalado pelo usuário rodando em segundo plano. Seguro fechar se não estiver usando.",
     )
 }
 
@@ -467,11 +538,14 @@ pub fn list_running_processes() -> Vec<ProcessItem> {
                 .exe()
                 .map(|e| e.to_string_lossy().to_string())
                 .unwrap_or_default();
-            let (cat, risk, can_close, is_ac, expl) = classify_process(&name);
+            let (cat, source_label, is_win, risk, can_close, is_ac, expl) =
+                classify_process(&name, &exe);
             ProcessItem {
                 pid: p.pid().as_u32(),
                 name,
                 exe_path: exe,
+                source_label: source_label.to_string(),
+                is_windows_component: is_win,
                 memory_bytes: p.memory(),
                 cpu_percent: p.cpu_usage(),
                 category: cat.to_string(),

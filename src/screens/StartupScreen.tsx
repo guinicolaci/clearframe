@@ -190,7 +190,7 @@ export function StartupScreen() {
             <thead className="border-b border-white/[0.06] bg-zinc-950/60 text-zinc-400">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Processo</th>
-                <th className="px-4 py-2.5 font-medium">Categoria</th>
+                <th className="px-4 py-2.5 font-medium">Origem</th>
                 <th className="px-4 py-2.5 font-medium">Risco</th>
                 <th className="px-4 py-2.5 text-right font-medium">RAM</th>
                 <th className="px-4 py-2.5 text-right font-medium">CPU</th>
@@ -203,7 +203,17 @@ export function StartupScreen() {
                     <div className="font-mono font-medium text-zinc-100">{p.name}</div>
                     <div className="text-[11px] text-zinc-500">{p.explanation}</div>
                   </td>
-                  <td className="px-4 py-2.5 text-zinc-400">{p.category}</td>
+                  <td className="px-4 py-2.5">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                        p.isWindowsComponent
+                          ? "border border-sky-500/25 bg-sky-500/10 text-sky-300"
+                          : "bg-zinc-800/90 text-zinc-300"
+                      }`}
+                    >
+                      {p.sourceLabel}
+                    </span>
+                  </td>
                   <td className="px-4 py-2.5">
                     <RiskBadge risk={p.risk} compact />
                   </td>

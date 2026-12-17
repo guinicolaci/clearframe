@@ -15,6 +15,7 @@ import {
 import { api } from "../lib/tauri";
 import { formatBytes, formatPercent } from "../lib/format";
 import type { BeforeGamePlan } from "../types/clearframe";
+import { RiskBadge } from "../components/RiskBadge";
 
 export type ScreenId =
   | "dashboard"
@@ -45,6 +46,7 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
   });
 
   const [ramPlan, setRamPlan] = useState<BeforeGamePlan | null>(null);
+  const [ramFilter, setRamFilter] = useState<"all" | "safe">("all");
   const [selectedPids, setSelectedPids] = useState<Set<number>>(new Set());
   const [closingRam, setClosingRam] = useState(false);
   const [ramFeedback, setRamFeedback] = useState<string | null>(null);
@@ -375,15 +377,16 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
       {/* Selective Free RAM Modal */}
       {ramPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-          <div className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111115] shadow-2xl">
+          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111115] shadow-2xl">
             <div className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-100">
                   Liberar RAM — escolha o que fechar
                 </h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Nada é fechado automaticamente. Marque apenas os aplicativos abertos que você não
-                  precisa agora. Processos do sistema e anti-cheats ficam ocultos e protegidos.
+                  Cada processo mostra o nível de segurança e a origem (Windows, navegador,
+                  periférico ou app de terceiros). Processos críticos do sistema e anti-cheats são
+                  ocultados e bloqueados.
                 </p>
               </div>
               <button
@@ -394,48 +397,104 @@ export function DashboardScreen({ onNavigate }: DashboardScreenProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            <div className="flex items-center justify-between border-b border-white/[0.06] bg-zinc-950/40 px-5 py-2.5 text-xs">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setRamFilter("all")}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    ramFilter === "all"
+                      ? "bg-white/[0.1] text-zinc-100"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  Todos ({ramPlan.processes.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRamFilter("safe")}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    ramFilter === "safe"
+                      ? "bg-white/[0.1] text-zinc-100"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Apenas Seguros (
+                  {ramPlan.processes.filter((p) => p.risk === "safe").length})
+                </button>
+              </div>
+              <span className="text-[11px] text-zinc-500">
+                Nada é marcado automaticamente
+              </span>
+            </div>
+
             <div className="flex-1 space-y-1.5 overflow-y-auto px-5 py-4">
-              {ramPlan.processes.length === 0 ? (
+              {ramPlan.processes.filter((p) => ramFilter === "all" || p.risk === "safe").length ===
+              0 ? (
                 <p className="text-xs text-zinc-400">
-                  Nenhum aplicativo pesado em segundo plano elegível encontrado agora.
+                  Nenhum processo elegível encontrado neste filtro agora.
                 </p>
               ) : (
-                ramPlan.processes.map((p) => {
-                  const checked = selectedPids.has(p.pid);
-                  return (
-                    <label
-                      key={p.pid}
-                      className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-xs transition ${
-                        checked
-                          ? "border-emerald-500/35 bg-emerald-500/[0.06]"
-                          : "border-zinc-800/80 bg-zinc-950/60 hover:bg-zinc-900/60"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setSelectedPids((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(p.pid)) next.delete(p.pid);
-                              else next.add(p.pid);
-                              return next;
-                            })
-                          }
-                          className="accent-emerald-500"
-                        />
-                        <div>
-                          <div className="font-mono font-medium text-zinc-100">{p.name}</div>
-                          <div className="text-[11px] text-zinc-500">{p.explanation}</div>
+                ramPlan.processes
+                  .filter((p) => ramFilter === "all" || p.risk === "safe")
+                  .map((p) => {
+                    const checked = selectedPids.has(p.pid);
+                    return (
+                      <label
+                        key={p.pid}
+                        className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs transition ${
+                          checked
+                            ? "border-emerald-500/35 bg-emerald-500/[0.06]"
+                            : "border-zinc-800/80 bg-zinc-950/60 hover:bg-zinc-900/60"
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedPids((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(p.pid)) next.delete(p.pid);
+                                else next.add(p.pid);
+                                return next;
+                              })
+                            }
+                            className="mt-0.5 accent-emerald-500"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono font-medium text-zinc-100">{p.name}</span>
+                              <RiskBadge risk={p.risk} compact />
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                  p.isWindowsComponent
+                                    ? "border border-sky-500/25 bg-sky-500/10 text-sky-300"
+                                    : "bg-zinc-800/90 text-zinc-300"
+                                }`}
+                              >
+                                Origem: {p.sourceLabel}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-[11px] text-zinc-400">{p.explanation}</div>
+                            {p.exePath && (
+                              <div
+                                className="mt-0.5 truncate font-mono text-[10px] text-zinc-500"
+                                title={p.exePath}
+                              >
+                                {p.exePath}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      <span className="font-mono text-zinc-200 tabular-nums">
-                        {formatBytes(p.memoryBytes)}
-                      </span>
-                    </label>
-                  );
-                })
+                        <span className="shrink-0 font-mono text-zinc-200 tabular-nums">
+                          {formatBytes(p.memoryBytes)}
+                        </span>
+                      </label>
+                    );
+                  })
               )}
             </div>
             <div className="flex items-center justify-between border-t border-zinc-800 bg-zinc-950/60 px-5 py-3.5 text-xs">
