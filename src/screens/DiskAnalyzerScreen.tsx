@@ -351,7 +351,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
     ctx.fillStyle = "#0a0a0c";
     ctx.fillRect(0, 0, canvasSize.width, canvasSize.height);
 
-    // 1. Paint every leaf with 3D Cushion Treemap shading
+    // 1. Paint every leaf with 3D Cushion Treemap shading (zero white clutter borders)
     for (const leaf of layoutLeaves) {
       const w = leaf.x1 - leaf.x0;
       const h = leaf.y1 - leaf.y0;
@@ -359,10 +359,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
 
       const d = leaf.data;
       const real = d.realNode;
-      const isSelected =
-        selectedNode &&
-        (selectedNode.id === real.id ||
-          (selectedNode.isDir && real.path.startsWith(selectedNode.path)));
+      const isDirectSelected = selectedNode !== null && selectedNode.id === real.id;
       const isHovered = hoveredNode?.node.id === d.id;
       const pal = getCushionColors(real);
 
@@ -370,7 +367,14 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
         const cx = leaf.x0 + w * 0.35;
         const cy = leaf.y0 + h * 0.33;
         const r = Math.max(w, h) * 0.85;
-        const grad = ctx.createRadialGradient(cx, cy, Math.max(1, r * 0.04), cx, cy, Math.max(2, r));
+        const grad = ctx.createRadialGradient(
+          cx,
+          cy,
+          Math.max(1, r * 0.04),
+          cx,
+          cy,
+          Math.max(2, r)
+        );
         grad.addColorStop(0, pal.hi);
         grad.addColorStop(0.45, pal.fill);
         grad.addColorStop(1, pal.lo);
@@ -387,12 +391,12 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
         ctx.strokeRect(leaf.x0 + 0.375, leaf.y0 + 0.375, w - 0.75, h - 0.75);
       }
 
-      if (isSelected) {
+      if (isDirectSelected) {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
         ctx.strokeRect(leaf.x0 + 1, leaf.y0 + 1, Math.max(0, w - 2), Math.max(0, h - 2));
       } else if (isHovered) {
-        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
         ctx.lineWidth = 1.5;
         ctx.strokeRect(leaf.x0 + 0.75, leaf.y0 + 0.75, Math.max(0, w - 1.5), Math.max(0, h - 1.5));
       }
@@ -417,14 +421,20 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
       }
     }
 
-    // 2. Subtle luminous framing around top-level folder clusters (depth === 1)
-    for (const group of treemapRoot.children ?? []) {
-      const gw = group.x1 - group.x0;
-      const gh = group.y1 - group.y0;
-      if (gw < 8 || gh < 8) continue;
-      ctx.strokeStyle = "rgba(255,255,255,0.22)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(group.x0 + 0.5, group.y0 + 0.5, gw - 1, gh - 1);
+    // 2. If a non-root parent folder is selected, draw ONE clean outer border around its cluster
+    if (selectedNode && selectedNode.isDir && selectedNode.id !== currentZoomNode?.id) {
+      const match = treemapRoot
+        .descendants()
+        .find((n) => n.data.realNode.id === selectedNode.id && n.depth > 0);
+      if (match) {
+        const mw = match.x1 - match.x0;
+        const mh = match.y1 - match.y0;
+        if (mw >= 4 && mh >= 4) {
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(match.x0 + 1, match.y0 + 1, mw - 2, mh - 2);
+        }
+      }
     }
   }, [treemapRoot, layoutLeaves, canvasSize, selectedNode, hoveredNode, isVisible]);
 
@@ -495,7 +505,7 @@ export function DiskAnalyzerScreen({ isVisible }: DiskAnalyzerScreenProps) {
       const res = await api.startDiskScan(pathToScan);
       setResult(res);
       setZoomStack([res.root]);
-      setSelectedNode(res.root);
+      setSelectedNode(null);
       setExpandedIds(new Set([res.root.id]));
     } catch (e) {
       setError(String(e));
