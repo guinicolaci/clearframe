@@ -52,11 +52,8 @@ function AppShell() {
           {/* Brand */}
           <div className="flex items-center gap-2.5 px-2 pt-1">
             <ClearframeLogo size={30} />
-            <div>
-              <div className="text-sm font-semibold tracking-tight text-zinc-100">
-                {t("app.name")}
-              </div>
-              <div className="font-mono text-[10px] text-zinc-500">v0.1.0</div>
+            <div className="text-sm font-semibold tracking-tight text-zinc-100">
+              {t("app.name")}
             </div>
           </div>
 
@@ -95,8 +92,8 @@ function AppShell() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-white/[0.06] px-2 pt-3 text-[11px] text-zinc-500">
-          <span>Clearframe</span>
+        <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] px-2 pt-3 text-[11px] text-zinc-500">
+          <span className="truncate">feito por Guilherme Nicolaci</span>
           <button
             type="button"
             onClick={toggleLang}
